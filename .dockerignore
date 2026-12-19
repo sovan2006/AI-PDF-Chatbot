@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+*.log
+frontend
+node_modules
+tests
+uploads
+vectorstore
+data
+.netlify
+.DS_Store

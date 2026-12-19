@@ -18,9 +18,15 @@ class EmbeddingManager:
         )
 
         try:
-            self.model = SentenceTransformer(
-                self.model_name
-            )
+            try:
+                self.model = SentenceTransformer(
+                    self.model_name,
+                    local_files_only=True,
+                )
+            except Exception:
+                self.model = SentenceTransformer(
+                    self.model_name
+                )
 
         except Exception as error:
             raise RuntimeError(

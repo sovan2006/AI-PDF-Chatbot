@@ -1,10 +1,17 @@
 .venv/
 .env
+.env.*
+!.env.example
 __pycache__/
 *.pyc
 *.log
 data/
 uploads/
 vectorstore/
+node_modules/
+frontend/dist/
+frontend/build/
+*.tsbuildinfo
+.netlify/
 .DS_Store
 .agents/skills/developing-with-streamlit/

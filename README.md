@@ -1,4 +1,87 @@
-# 🧠 AI Knowledge Assistant (RAG)
+# 🧠 DocuMind AI — AI Knowledge Assistant (RAG)
+
+> **An intelligent PDF chatbot powered by Retrieval-Augmented Generation (RAG), Hybrid Search (Dense + BM25 + RRF), FastAPI, and a React/Vite workspace (`frontend/`).** Upload PDF documents, build a persistent ChromaDB knowledge base, inspect cited pages in the built-in PDF reader, and ask grounded questions via Gemini. The original Streamlit interface (`app.py`) remains available alongside the API adapter.
+
+## DocuMind AI Full-Stack Setup (FastAPI + React)
+
+### Project Layout
+
+```
+AI-PDF-Chatbot/
+├── documind_api.py         # FastAPI REST adapter over DocumentService & RAGService
+├── requirements-api.txt    # FastAPI, uvicorn, python-multipart dependencies
+├── requirements.txt        # Upstream RAG, ChromaDB, embeddings, Gemini & Streamlit dependencies
+├── app.py                  # Original Streamlit UI (preserved)
+├── config.py               # Upload/vectorstore paths and RAG defaults
+├── services/               # DocumentService, RAGService, LLMManager (Gemini)
+├── rag/                    # Hybrid retriever (Dense + BM25 + RRF), loader, cleaner, splitter, context builder
+├── tests/
+│   └── test_documind_api.py # FastAPI contract tests (service doubles, no Gemini calls)
+├── frontend/               # React 19 + Vite 8 + Tailwind CSS v4 + pdfjs-dist workspace
+│   ├── src/
+│   ├── public/
+│   ├── vite.config.ts      # Proxies /api to DOCUMIND_DEV_PROXY (default http://127.0.0.1:8000)
+│   └── .env.example
+├── Dockerfile              # Container image for hosting the FastAPI backend
+├── netlify.toml            # Netlify static frontend build & SPA fallback config
+└── .env.example
+```
+
+### Run Locally
+
+1. **Backend (Python 3.11)** from the repository root:
+
+   ```sh
+   python3.11 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt -r requirements-api.txt
+   ```
+
+   Create `.env` in the repository root (see `.env.example`) with `GOOGLE_API_KEY` — keep it out of `frontend/` and never commit it. Start a single FastAPI worker (embedded ChromaDB supports one writer at a time; do not index via Streamlit and FastAPI concurrently):
+
+   ```sh
+   python -m uvicorn documind_api:app --host 127.0.0.1 --port 8000 --workers 1
+   ```
+
+2. **Frontend (Node.js 22+)** in `frontend/`:
+
+   ```sh
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Vite proxies `/api` to `http://127.0.0.1:8000`. If the backend runs on another port, set `DOCUMIND_DEV_PROXY=http://127.0.0.1:<port>`.
+
+### API Endpoints
+
+- `GET /api/health` — liveness check (`{"status": "online"}`)
+- `GET /api/documents` — list indexed PDFs with page/chunk counts and availability
+- `GET /api/knowledge-base/stats` — document count, chunk count, embedding model
+- `GET|HEAD /api/documents/{id}/file` — inline PDF streaming with byte-range support (`?download=true` for attachment download)
+- `POST /api/documents/upload` — multipart upload (up to 10 PDFs, 25 MiB each) with duplicate & validation reporting
+- `POST /api/chat` — grounded RAG answer (`question`, `top_k`, optional `document_id`) with source citations
+
+### Verification Commands
+
+```sh
+# Backend contract tests (no Gemini API calls or model downloads)
+python -m unittest tests/test_documind_api.py
+
+# Frontend typecheck & production build
+cd frontend && npm run typecheck && npm run build
+```
+
+### Deployment (Netlify Frontend + Hosted FastAPI Backend)
+
+- **Frontend (Netlify):** `netlify.toml` builds `frontend/` into `frontend/dist` with SPA fallback redirects. Netlify hosts the static React frontend only; set `VITE_API_BASE_URL` in Netlify environment variables to your hosted FastAPI backend URL (or uncomment the `/api/*` proxy redirect in `netlify.toml` for same-origin proxying).
+- **Backend (Docker):** Build and run `Dockerfile` on a host with persistent volumes mounted at `/app/uploads` and `/app/vectorstore`, passing `GOOGLE_API_KEY` and `DOCUMIND_ORIGINS` (comma-separated exact frontend origins, e.g. `https://your-site.netlify.app`). Keep `--workers 1` for the embedded ChromaDB store. CORS exposes `Accept-Ranges`, `Content-Range`, `Content-Length`, and `Content-Disposition` for cross-origin PDF viewing and downloads.
+
+> **Security note (private single-user deployment only):** `documind_api.py` does not add user accounts or tenant isolation. Protect both the frontend and API (including PDF downloads and `/docs`) behind authentication or a VPN before exposing sensitive documents. Upstream RAG logging prints questions to stdout; review logging before handling confidential data.
+
+---
+
+# Legacy Streamlit Overview (Upstream)
 
 > **An intelligent PDF chatbot powered by Retrieval-Augmented Generation (RAG), Hybrid Search, and Large Language Models.** Upload PDF documents, build a semantic knowledge base, and chat with your documents using natural language.
 
