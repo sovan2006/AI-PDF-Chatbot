@@ -1,657 +1,387 @@
-# 🧠 DocuMind AI — AI Knowledge Assistant (RAG)
+# DocuMind AI — Intelligent PDF Knowledge Assistant
 
-> **An intelligent PDF chatbot powered by Retrieval-Augmented Generation (RAG), Hybrid Search (Dense + BM25 + RRF), FastAPI, and a React/Vite workspace (`frontend/`).** Upload PDF documents, build a persistent ChromaDB knowledge base, inspect cited pages in the built-in PDF reader, and ask grounded questions via Gemini. The original Streamlit interface (`app.py`) remains available alongside the API adapter.
+<div align="center">
 
-## DocuMind AI Full-Stack Setup (FastAPI + React)
+  <h3>Turn static PDF documents into an interactive, searchable knowledge base.</h3>
+  <p>Hybrid Retrieval-Augmented Generation · Gemini · FastAPI · React</p>
 
-### Project Layout
+  <a href="https://documind-ai-sovan.netlify.app/"><img alt="Open DocuMind AI" src="https://img.shields.io/badge/Live_Demo-Open_DocuMind_AI-2563EB?style=for-the-badge&logo=netlify&logoColor=white"></a>
+  <a href="https://github.com/sovan2006/AI-PDF-Chatbot"><img alt="GitHub repository" src="https://img.shields.io/badge/GitHub-Source_Code-181717?style=for-the-badge&logo=github"></a>
 
+  <br>
+
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-REST_API-009688?style=flat-square&logo=fastapi&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white">
+  <img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white">
+  <img alt="ChromaDB" src="https://img.shields.io/badge/ChromaDB-Vector_Store-FF6B35?style=flat-square">
+  <img alt="Gemini" src="https://img.shields.io/badge/Gemini-LLM-4285F4?style=flat-square&logo=googlegemini&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
+
+  <p><a href="#overview">Overview</a> · <a href="#key-features">Features</a> · <a href="#system-architecture">Architecture</a> · <a href="#getting-started">Setup</a> · <a href="#api-reference">API</a> · <a href="#deployment">Deployment</a></p>
+
+</div>
+
+---
+
+## Live Demo
+
+| Application | Link |
+|---|---|
+| **DocuMind AI — React workspace** | **[Open live website](https://documind-ai-sovan.netlify.app/)** |
+| Original Streamlit interface | [Open legacy demo](https://ai-pdf-chatbot-umrwim3hxtxnezsrnzdeae.streamlit.app/) |
+| Source code | [GitHub repository](https://github.com/sovan2006/AI-PDF-Chatbot) |
+
+> The Netlify site hosts the frontend. Document indexing, retrieval and AI answers require a reachable FastAPI backend with a configured Gemini API key. Use only non-sensitive sample PDFs in shared deployments.
+
+## Overview
+
+**DocuMind AI** is a full-stack AI document assistant built around Retrieval-Augmented Generation (RAG). Rather than asking a language model to answer from its training knowledge alone, DocuMind retrieves relevant passages from an indexed PDF collection and uses them as evidence when generating responses.
+
+The application combines natural-language question answering, persistent document indexing, hybrid search and a source inspection workspace. It is designed for students, researchers and developers who need to explore technical papers, notes, reports and reference documents efficiently.
+
+## Key Features
+
+| Feature | Implementation |
+|---|---|
+| **PDF knowledge base** | Batch PDF upload, file validation, SHA-256 duplicate detection and persistent indexing |
+| **Intelligent document processing** | Page-level extraction, text cleaning and recursive character chunking |
+| **Semantic search** | Sentence Transformer embeddings and dense ChromaDB retrieval |
+| **Keyword search** | BM25 for lexical matches, including names and technical terms |
+| **Hybrid RAG** | Weighted Reciprocal Rank Fusion (RRF) combines dense and BM25 rankings |
+| **AI question answering** | Gemini generates answers from retrieved document context |
+| **Evidence and citations** | Inspect document references and open cited pages in the integrated PDF reader |
+| **Document-scoped retrieval** | Search the entire knowledge base or filter to a selected PDF |
+| **Chat workspace** | Local conversation history, search, Markdown export, configurable Top-K and theme preferences |
+| **Knowledge base visibility** | Document/chunk counts, embedding model and backend connection status |
+| **Deployment tooling** | Netlify frontend configuration and Dockerized FastAPI backend |
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    U["User"] --> UI["React / TypeScript Workspace"]
+    UI --> API["FastAPI REST API"]
+
+    API -->|Upload PDF| DS["DocumentService"]
+    DS --> P["PyPDF extraction + cleaning"]
+    P --> C["Recursive chunking"]
+    C --> E["Sentence Transformer embeddings"]
+    E --> DB[("Persistent ChromaDB")]
+    DS --> F[("Original PDF uploads")]
+
+    API -->|Question + scope| RS["RAGService"]
+    RS --> D["Dense semantic retrieval"]
+    RS --> B["BM25 keyword retrieval"]
+    DB --> D
+    DB --> B
+    D --> R["Weighted Reciprocal Rank Fusion"]
+    B --> R
+    R --> CT["Top-K chunks + context builder"]
+    CT --> L["Gemini LLM"]
+    L --> A["Answer + retrieved source references"]
+    A --> API
+    API -->|Answer and citations| UI
+    F -->|PDF range requests via API| UI
 ```
+
+### Retrieval Pipeline
+
+1. Upload and validate the PDF; detect previously indexed files using a file hash.
+2. Extract and clean page text, then split it into overlapping chunks.
+3. Generate embeddings and store chunks, vectors and source metadata in ChromaDB.
+4. Retrieve candidate chunks using both semantic similarity and BM25 keyword matching.
+5. Fuse the rankings with weighted RRF and construct a bounded context.
+6. Send the question and retrieved context to Gemini.
+7. Display the generated answer alongside source references for inspection.
+
+Source attribution supports verification, but generated answers can still be incorrect. Read the cited passages before relying on an answer.
+
+### RAG Configuration
+
+| Parameter | Repository default |
+|---|---|
+| Embedding model | `all-MiniLM-L6-v2` |
+| FastAPI chunk size / overlap | 500 / 50 characters (DocumentService defaults) |
+| Shared config chunk size / overlap | 1,000 / 200 characters (config.py) |
+| Default Top-K | 5 |
+| API Top-K range | 1–20 |
+| Dense / BM25 fusion weights | 0.7 / 0.3 |
+| RRF constant | 60 |
+| Vector collection | `pdf_documents` |
+| LLM | `gemini-3.1-flash-lite` |
+
+Weighted RRF scores each candidate using its ranks in the two retrieval lists. For a chunk present in both lists:
+
+```text
+score = 0.7 / (60 + dense_rank) + 0.3 / (60 + bm25_rank)
+```
+
+A missing rank contributes nothing from that retrieval channel. This is a ranking strategy, not a measured answer-accuracy score.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS v4, Motion, Lucide |
+| Document viewer and rich responses | PDF.js, React Markdown, KaTeX, Highlight.js |
+| Backend | Python, FastAPI, Uvicorn, Pydantic |
+| RAG and document processing | LangChain, PyPDF, recursive text splitting |
+| Embeddings and retrieval | Sentence Transformers, ChromaDB, rank-bm25, weighted RRF |
+| Generation | Google GenAI SDK and Gemini |
+| Legacy UI | Streamlit |
+| Hosting and packaging | Netlify, Docker |
+
+## Project Structure
+
+```text
 AI-PDF-Chatbot/
-├── documind_api.py         # FastAPI REST adapter over DocumentService & RAGService
-├── requirements-api.txt    # FastAPI, uvicorn, python-multipart dependencies
-├── requirements.txt        # Upstream RAG, ChromaDB, embeddings, Gemini & Streamlit dependencies
-├── app.py                  # Original Streamlit UI (preserved)
-├── config.py               # Upload/vectorstore paths and RAG defaults
-├── services/               # DocumentService, RAGService, LLMManager (Gemini)
-├── rag/                    # Hybrid retriever (Dense + BM25 + RRF), loader, cleaner, splitter, context builder
-├── tests/
-│   └── test_documind_api.py # FastAPI contract tests (service doubles, no Gemini calls)
-├── frontend/               # React 19 + Vite 8 + Tailwind CSS v4 + pdfjs-dist workspace
-│   ├── src/
-│   ├── public/
-│   ├── vite.config.ts      # Proxies /api to DOCUMIND_DEV_PROXY (default http://127.0.0.1:8000)
+├── frontend/
+│   ├── src/                       # React workspace, chat, library, reader
+│   ├── public/                    # Static assets
+│   ├── package.json
+│   ├── vite.config.ts
 │   └── .env.example
-├── Dockerfile              # Container image for hosting the FastAPI backend
-├── netlify.toml            # Netlify static frontend build & SPA fallback config
-└── .env.example
-```
-
-### Run Locally
-
-1. **Backend (Python 3.11)** from the repository root:
-
-   ```sh
-   python3.11 -m venv .venv
-   source .venv/bin/activate
-   python -m pip install -r requirements.txt -r requirements-api.txt
-   ```
-
-   Create `.env` in the repository root (see `.env.example`) with `GOOGLE_API_KEY` — keep it out of `frontend/` and never commit it. Start a single FastAPI worker (embedded ChromaDB supports one writer at a time; do not index via Streamlit and FastAPI concurrently):
-
-   ```sh
-   python -m uvicorn documind_api:app --host 127.0.0.1 --port 8000 --workers 1
-   ```
-
-2. **Frontend (Node.js 22+)** in `frontend/`:
-
-   ```sh
-   cd frontend
-   npm install
-   npm run dev
-   ```
-
-   Vite proxies `/api` to `http://127.0.0.1:8000`. If the backend runs on another port, set `DOCUMIND_DEV_PROXY=http://127.0.0.1:<port>`.
-
-### API Endpoints
-
-- `GET /api/health` — liveness check (`{"status": "online"}`)
-- `GET /api/documents` — list indexed PDFs with page/chunk counts and availability
-- `GET /api/knowledge-base/stats` — document count, chunk count, embedding model
-- `GET|HEAD /api/documents/{id}/file` — inline PDF streaming with byte-range support (`?download=true` for attachment download)
-- `POST /api/documents/upload` — multipart upload (up to 10 PDFs, 25 MiB each) with duplicate & validation reporting
-- `POST /api/chat` — grounded RAG answer (`question`, `top_k`, optional `document_id`) with source citations
-
-### Verification Commands
-
-```sh
-# Backend contract tests (no Gemini API calls or model downloads)
-python -m unittest tests/test_documind_api.py
-
-# Frontend typecheck & production build
-cd frontend && npm run typecheck && npm run build
-```
-
-### Deployment (Netlify Frontend + Hosted FastAPI Backend)
-
-- **Frontend (Netlify):** `netlify.toml` builds `frontend/` into `frontend/dist` with SPA fallback redirects. Netlify hosts the static React frontend only; set `VITE_API_BASE_URL` in Netlify environment variables to your hosted FastAPI backend URL (or uncomment the `/api/*` proxy redirect in `netlify.toml` for same-origin proxying).
-- **Backend (Docker):** Build and run `Dockerfile` on a host with persistent volumes mounted at `/app/uploads` and `/app/vectorstore`, passing `GOOGLE_API_KEY` and `DOCUMIND_ORIGINS` (comma-separated exact frontend origins, e.g. `https://your-site.netlify.app`). Keep `--workers 1` for the embedded ChromaDB store. CORS exposes `Accept-Ranges`, `Content-Range`, `Content-Length`, and `Content-Disposition` for cross-origin PDF viewing and downloads.
-
-> **Security note (private single-user deployment only):** `documind_api.py` does not add user accounts or tenant isolation. Protect both the frontend and API (including PDF downloads and `/docs`) behind authentication or a VPN before exposing sensitive documents. Upstream RAG logging prints questions to stdout; review logging before handling confidential data.
-
----
-
-# Legacy Streamlit Overview (Upstream)
-
-> **An intelligent PDF chatbot powered by Retrieval-Augmented Generation (RAG), Hybrid Search, and Large Language Models.** Upload PDF documents, build a semantic knowledge base, and chat with your documents using natural language.
-
-<p align="center">
-
-![Python](https://img.shields.io/badge/Python-3.11+-blue?style=for-the-badge&logo=python)
-![Streamlit](https://img.shields.io/badge/Streamlit-Web_App-FF4B4B?style=for-the-badge&logo=streamlit)
-![LangChain](https://img.shields.io/badge/LangChain-RAG-green?style=for-the-badge)
-![FAISS](https://img.shields.io/badge/FAISS-Vector_DB-orange?style=for-the-badge)
-![ChromaDB](https://img.shields.io/badge/ChromaDB-Database-purple?style=for-the-badge)
-![Sentence Transformers](https://img.shields.io/badge/SentenceTransformers-Embeddings-red?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-success?style=for-the-badge)
-
-</p>
-
----
-
-# 🚀 Live Demo
-
-### 🌐 Web App
-
-> **https://ai-pdf-chatbot-umrwim3hxtxnezsrnzdeae.streamlit.app/**
-
----
-
-# 📸 Screenshots
-
-## Home Page
-<img width="1440" height="781" alt="Screenshot 2026-07-16 at 9 03 59 AM" src="https://github.com/user-attachments/assets/4a4626dc-ddee-4f08-a34e-0be680deb584" />
-
-
-
-## Chat Interface
-
-<img width="1440" height="765" alt="Screenshot 2026-07-16 at 9 04 27 AM" src="https://github.com/user-attachments/assets/f70ab5f6-fde0-423e-a0dc-4fe6abadc530" />
-
-
-
----
-
-# 📖 Overview
-
-AI Knowledge Assistant is a production-ready Retrieval-Augmented Generation (RAG) application that allows users to upload PDF documents and ask natural language questions.
-
-Instead of relying only on the LLM's internal knowledge, the system retrieves relevant document chunks using Hybrid Search and feeds them into the LLM to generate accurate, grounded answers.
-
-The application combines:
-
-- Dense Semantic Search
-- BM25 Keyword Search
-- Reciprocal Rank Fusion (RRF)
-- Context-aware Prompt Engineering
-- Source Attribution
-- PDF Knowledge Base
-
-This significantly reduces hallucinations while improving answer quality.
-
----
-
-# ✨ Features
-
-## 📄 PDF Knowledge Base
-
-- Upload one or multiple PDFs
-- Automatic document parsing
-- Metadata extraction
-- Persistent vector storage
-
----
-
-## ✂️ Smart Text Chunking
-
-- Recursive Character Text Splitter
-- Configurable chunk size
-- Configurable overlap
-- Preserves context
-
----
-
-## 🧠 Semantic Embeddings
-
-Generate high-quality vector embeddings using Sentence Transformers.
-
-Supports:
-
-- BAAI
-- HuggingFace
-- MiniLM
-- MPNet
-- BGE Models
-
----
-
-## 🔍 Hybrid Retrieval
-
-Instead of relying only on vector similarity, this project combines:
-
-✔ Dense Retrieval
-
-✔ BM25 Retrieval
-
-✔ Reciprocal Rank Fusion (RRF)
-
-This dramatically improves retrieval accuracy.
-
----
-
-## 🤖 LLM Powered Answers
-
-Uses Large Language Models to answer questions using retrieved context.
-
-Responses include:
-
-- Grounded answers
-- Source citations
-- Context-aware explanations
-- Reduced hallucinations
-
----
-
-## 📚 Source Attribution
-
-Every answer includes document references.
-
-Example:
-
-```
-Transformer replaces RNNs using self-attention.
-(Source 2)
-
-Residual connections improve optimization.
-(Source 5)
-```
-
----
-
-## 💾 Persistent Knowledge Base
-
-Documents are stored locally inside:
-
-```
-vectorstore/
-```
-
-No need to re-index after restarting.
-
----
-
-# 🏗️ System Architecture
-
-```
-                  Upload PDF
-                       │
-                       ▼
-             PDF Text Extraction
-                       │
-                       ▼
-                Text Cleaning
-                       │
-                       ▼
-          Recursive Chunk Splitting
-                       │
-                       ▼
-            Generate Embeddings
-                       │
-                       ▼
-         Store in ChromaDB / FAISS
-                       │
-──────────────────────────────────────────────
-
-               User Question
-                       │
-                       ▼
-          Generate Query Embedding
-                       │
-                       ▼
-        Hybrid Retrieval (Dense + BM25)
-                       │
-                       ▼
-          Reciprocal Rank Fusion
-                       │
-                       ▼
-            Top Relevant Chunks
-                       │
-                       ▼
-            Prompt Construction
-                       │
-                       ▼
-                   LLM
-                       │
-                       ▼
-      Grounded Answer + Sources
-```
-
----
-
-# 🛠️ Tech Stack
-
-## Frontend
-
-- Streamlit
-
----
-
-## Backend
-
-- Python
-
----
-
-## AI Framework
-
-- LangChain
-
----
-
-## Embedding Models
-
-- Sentence Transformers
-- HuggingFace Embeddings
-
----
-
-## Vector Database
-
-- ChromaDB
-- FAISS
-
----
-
-## Search Algorithms
-
-- Dense Search
-- BM25
-- Hybrid Retrieval
-- Reciprocal Rank Fusion
-
----
-
-## PDF Processing
-
-- PyPDF
-- LangChain Document Loaders
-
----
-
-## LLM
-
-Supports:
-
-- Groq
-- OpenAI
-- Gemini
-- Ollama
-- HuggingFace
-
----
-
-# 📂 Project Structure
-
-```
-AI-Knowledge-Assistant/
-│
-├── app.py
+├── services/
+│   ├── document_service.py        # Document processing and indexing
+│   ├── rag_service.py             # Retrieval and generation orchestration
+│   └── llm_manager.py             # Gemini integration
+├── rag/
+│   ├── text_cleaner.py
+│   ├── text_splitter.py
+│   ├── embedding_manager.py
+│   ├── vector_store.py
+│   ├── retriever.py               # Dense retrieval
+│   ├── bm25_retriever.py
+│   ├── hybrid_retriever.py        # Weighted RRF
+│   ├── context_builder.py
+│   ├── prompt_template.py
+│   └── rag_generator.py
+├── tests/
+│   └── test_documind_api.py
+├── app.py                         # Original Streamlit interface
+├── documind_api.py                # FastAPI REST adapter
+├── index_documents.py
 ├── config.py
 ├── requirements.txt
-├── README.md
-├── .env
-│
-├── uploads/
-│
-├── vectorstore/
-│
-├── data/
-│
-├── models/
-│
-├── utils/
-│   ├── loader.py
-│   ├── chunking.py
-│   ├── embeddings.py
-│   ├── retriever.py
-│   ├── vectorstore.py
-│   ├── prompt.py
-│   └── llm.py
-│
-├── assets/
-│   ├── home.png
-│   └── chat.png
-│
-└── notebooks/
+├── requirements-api.txt
+├── Dockerfile
+├── netlify.toml
+├── .env.example
+└── README.md
 ```
 
----
+The backend creates `uploads/` and `vectorstore/` for runtime storage. The original Streamlit implementation is retained and shares the underlying RAG services.
 
-# ⚙️ Installation
+## Getting Started
 
-## Clone Repository
+### Prerequisites
+
+- Python 3.11
+- Node.js 22 (a current 22.x release)
+- npm
+- Gemini API key
+
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/AI-Knowledge-Assistant.git
-
-cd AI-Knowledge-Assistant
+git clone https://github.com/sovan2006/AI-PDF-Chatbot.git
+cd AI-PDF-Chatbot
 ```
 
----
-
-## Create Virtual Environment
-
-Mac/Linux
+### 2. Set up the backend
 
 ```bash
-python3 -m venv venv
-
-source venv/bin/activate
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt -r requirements-api.txt
+cp .env.example .env
 ```
 
-Windows
+On Windows, use `py -3.11 -m venv .venv`, activate with `.venv\Scripts\activate` in Command Prompt, and copy `.env.example` to `.env`.
+
+Set the Gemini key in the root `.env` file:
+
+```dotenv
+GOOGLE_API_KEY=your_gemini_api_key_here
+DOCUMIND_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
+
+Never commit actual keys or place them in the frontend environment. The API reads CORS origins from the process environment at startup; export `DOCUMIND_ORIGINS` in the shell or set it through your hosting platform when overriding the local defaults. The embedding model may download on first use.
+
+Start the API:
 
 ```bash
-python -m venv venv
-
-venv\Scripts\activate
+python -m uvicorn documind_api:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
----
+- Swagger API documentation: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- Health endpoint: [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
 
-## Install Dependencies
+### 3. Start the frontend
+
+In a separate terminal:
 
 ```bash
-pip install -r requirements.txt
+cd frontend
+npm install
+npm run dev
 ```
 
----
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` to the local FastAPI service on port 8000. If the backend uses a different address, set `DOCUMIND_DEV_PROXY` in your shell before starting Vite.
 
-## Configure Environment Variables
+### 4. Optional: original Streamlit app
 
-Create
-
-```
-.env
-```
-
-```
-GROQ_API_KEY=YOUR_API_KEY
-
-OPENAI_API_KEY=YOUR_API_KEY
-
-GOOGLE_API_KEY=YOUR_API_KEY
-```
-
----
-
-## Run Application
+From the repository root, with the Python environment active:
 
 ```bash
 streamlit run app.py
 ```
 
----
+Use one writer for the embedded ChromaDB database. Avoid indexing documents via Streamlit and FastAPI simultaneously.
 
-# 💡 How It Works
+## API Reference
 
-## Step 1
+All application endpoints use the `/api` prefix.
 
-Upload PDF
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | Backend liveness |
+| GET | `/api/documents` | Indexed PDF metadata and availability |
+| GET | `/api/knowledge-base/stats` | Document count, chunk count and embedding model |
+| POST | `/api/documents/upload` | Multipart PDF upload and indexing |
+| GET / HEAD | `/api/documents/{id}/file` | Inline PDF viewing, byte ranges and optional download |
+| POST | `/api/chat` | Generate an answer using retrieved evidence |
 
-↓
+The upload endpoint accepts up to 10 PDFs per request, with a maximum of 25 MiB per PDF. Use `?download=true` on the file endpoint for attachment download.
 
-## Step 2
-
-Extract Text
-
-↓
-
-## Step 3
-
-Clean Text
-
-↓
-
-## Step 4
-
-Split into Chunks
-
-↓
-
-## Step 5
-
-Generate Embeddings
-
-↓
-
-## Step 6
-
-Store in Vector Database
-
-↓
-
-## Step 7
-
-Ask Question
-
-↓
-
-## Step 8
-
-Convert Query into Embedding
-
-↓
-
-## Step 9
-
-Hybrid Retrieval
-
-↓
-
-## Step 10
-
-Top-K Context Retrieved
-
-↓
-
-## Step 11
-
-LLM Generates Answer
-
-↓
-
-## Step 12
-
-Display Answer with Sources
-
----
-
-# 📊 Performance
-
-| Metric | Value |
-|----------|-------|
-| Chunking Strategy | Recursive |
-| Search Method | Hybrid |
-| Retrieval | Dense + BM25 |
-| Fusion | RRF |
-| Vector Database | ChromaDB |
-| Embedding Model | Sentence Transformers |
-| UI | Streamlit |
-| Source Citation | ✅ |
-| Persistent Storage | ✅ |
-
----
-
-# 🎯 Future Improvements
-
-- Multi-document chat
-- Chat history
-- OCR support
-- Image understanding
-- Table extraction
-- Voice input
-- Speech output
-- Agentic RAG
-- Re-ranking models
-- Graph RAG
-- Knowledge Graph
-- User authentication
-- Cloud deployment
-- Docker support
-- Kubernetes deployment
-
----
-
-# 💻 Example Questions
-
-```
-What is Transformer?
-
-Explain Attention Mechanism.
-
-Summarize Chapter 4.
-
-Who proposed this research?
-
-What are the main contributions?
-
-Explain the methodology.
-
-Generate interview questions from this PDF.
-
-Summarize the entire paper.
-
-List important formulas.
-
-Compare Encoder and Decoder.
-```
-
----
-
-# 📈 Why This Project?
-
-This project demonstrates real-world AI engineering skills including:
-
-- Retrieval-Augmented Generation (RAG)
-- Hybrid Search
-- Vector Databases
-- Embeddings
-- Prompt Engineering
-- LLM Integration
-- LangChain
-- Streamlit
-- Information Retrieval
-- NLP
-- Semantic Search
-
-It is an excellent portfolio project for:
-
-- AI Engineer
-- Machine Learning Engineer
-- NLP Engineer
-- Generative AI Engineer
-- LLM Engineer
-
----
-
-# 🤝 Contributing
-
-Contributions are welcome!
-
-1. Fork the repository
-
-2. Create a feature branch
+### Upload a PDF
 
 ```bash
-git checkout -b feature-name
+curl -X POST http://127.0.0.1:8000/api/documents/upload \
+  -F "files=@research-paper.pdf"
 ```
 
-3. Commit changes
+### Ask a Question
 
 ```bash
-git commit -m "Added new feature"
+curl -X POST http://127.0.0.1:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question":"Summarize the main contributions of this paper.","top_k":5}'
 ```
 
-4. Push changes
+To restrict retrieval to one PDF, include the optional `document_id` returned by `GET /api/documents`.
+
+## Deployment
+
+```mermaid
+flowchart LR
+    A["Browser"] -->|Load React app| N["Netlify static frontend"]
+    A -->|HTTPS API requests| F["Hosted FastAPI Docker container"]
+    F --> G["Gemini API"]
+    F --> S[("Persistent uploads and ChromaDB volumes")]
+```
+
+### Frontend — Netlify
+
+- Live application: [documind-ai-sovan.netlify.app](https://documind-ai-sovan.netlify.app/)
+- Base directory: `frontend`
+- Build command: `npm run build`
+- Publish directory: `dist`
+- Node version: 22
+- Set `VITE_API_BASE_URL` to the hosted backend origin, or configure the optional same-origin API proxy in `netlify.toml`.
+- Redeploy after changing build-time frontend environment variables.
+
+### Backend — Docker
 
 ```bash
-git push origin feature-name
+docker build -t documind-api .
+docker run --rm -p 8000:8000 \
+  --env-file .env \
+  -e DOCUMIND_ORIGINS=https://documind-ai-sovan.netlify.app \
+  -v documind-uploads:/app/uploads \
+  -v documind-vectorstore:/app/vectorstore \
+  documind-api
 ```
 
-5. Open a Pull Request
+For hosted use, put the API behind HTTPS, mount persistent storage, set the exact frontend origin, and retain a single worker for the embedded ChromaDB store. The API exposes the cross-origin range and content headers required for PDF viewing.
 
----
+### Security and Limitations
 
-# 📜 License
+- The current API has **no built-in authentication or per-user document isolation**. Protect the frontend and backend, including PDF files and API documentation, behind authentication or a private network before storing sensitive data.
+- Restrict CORS to trusted origins; it does not replace authentication.
+- Keep Gemini credentials on the server. Retrieved document context is sent to Gemini when generating answers.
+- Review logs before handling confidential information: the RAG service logs questions.
+- Browser-local conversation history is not a secure multi-user backend history store.
+- Text extraction can be limited for image-only scanned PDFs; OCR is a future enhancement.
 
-This project is licensed under the MIT License.
+## Verification
 
----
+```bash
+# Backend API contract tests (service doubles; no Gemini/model downloads)
+python -m unittest tests/test_documind_api.py
 
-# 👨‍💻 Author
+# Frontend typecheck and production build
+cd frontend
+npm run typecheck
+npm run build
+```
 
-## **Sovan Barik**
+The backend tests cover upload validation, duplicate detection, document access and download, question scope, citations, CORS, range headers and batch limits.
 
-**AI & Machine Learning Engineer**
+## Example Use Cases
 
-- 🧠 Artificial Intelligence
-- 🤖 Machine Learning
-- 📚 NLP
-- 🔍 Retrieval-Augmented Generation (RAG)
-- ⚡ LangChain
-- 🚀 Generative AI
+| Use case | Example question |
+|---|---|
+| Research paper analysis | What problem does the paper solve, and what are its main contributions? |
+| Exam preparation | Explain the key concepts and summarize the important definitions. |
+| Technical documentation | What steps are required to configure this system? |
+| Comparison | Compare the methods discussed in the uploaded documents. |
+| Interview preparation | Generate technical interview questions based on this PDF. |
 
----
+## Screenshots
 
-## ⭐ If you found this project useful, don't forget to Star the repository!
+Open the [React workspace](https://documind-ai-sovan.netlify.app/) to explore the new interface.
+
+<details>
+<summary><strong>Original Streamlit interface — screenshots</strong></summary>
+
+### Home Page
+
+<img alt="Original Streamlit home page" src="https://github.com/user-attachments/assets/4a4626dc-ddee-4f08-a34e-0be680deb584" width="100%">
+
+### Chat Interface
+
+<img alt="Original Streamlit chatbot" src="https://github.com/user-attachments/assets/f70ab5f6-fde0-423e-a0dc-4fe6abadc530" width="100%">
+
+</details>
+
+## Roadmap
+
+- [ ] User authentication and isolated document collections
+- [ ] OCR and table extraction for scanned or complex PDFs
+- [ ] Cross-encoder reranking and systematic retrieval evaluation
+- [ ] Streaming AI responses
+- [ ] Server-side conversation persistence
+- [ ] Agentic RAG and advanced knowledge organization
+
+## Contributing
+
+Issues and pull requests are welcome. Fork the repository, create a feature branch, run the verification commands, and open a pull request with a clear explanation of your changes.
+
+## License
+
+The previous README identified this project as MIT-licensed; a standalone license file should be added to confirm the license terms.
+
+## Author
+
+**Sovan Barik** — AI & Machine Learning Engineer
+
+Building practical AI systems across machine learning, NLP, generative AI and retrieval-augmented generation.
+
+[![GitHub](https://img.shields.io/badge/GitHub-sovan2006-181717?style=for-the-badge&logo=github)](https://github.com/sovan2006)
+
+<div align="center">
+  <p>If DocuMind AI helped you, consider starring the repository.</p>
+</div>
