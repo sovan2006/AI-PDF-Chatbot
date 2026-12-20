@@ -1,0 +1,25 @@
+{
+  "generated_at": "2026-12-20T22:34:10.633840+00:00",
+  "total_designed": 318,
+  "total_applicable": 311,
+  "total_executed": 260,
+  "passed": 233,
+  "failed": 27,
+  "blocked": 33,
+  "not_run": 18,
+  "not_applicable": 7,
+  "pass_rate_pct": 89.62,
+  "execution_coverage_pct": 83.6,
+  "automation_coverage_pct": 81.99,
+  "overall_line_coverage_pct": 70.64,
+  "backend_non_ui_coverage_pct": 84.99,
+  "branch_coverage_pct": null,
+  "defects": {
+    "P0": 2,
+    "P1": 10,
+    "P2": 16,
+    "P3": 5
+  },
+  "total_defects": 33,
+  "release_decision": "NO-GO"
+}

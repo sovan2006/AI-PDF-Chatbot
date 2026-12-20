@@ -16,6 +16,7 @@
   --color-primary: #2563eb;
   --color-good: var(--good);
   --color-danger: var(--danger);
+  --color-warn: var(--warn);
 }
 
 @keyframes float-paper {
@@ -28,13 +29,19 @@
     color-scheme: light;
     --canvas: #f8faff; --surface: #ffffff; --rail: #f8fafc; --line: #e1e8f2;
     --ink: #0f172a; --muted: #52617a; --soft: #edf4ff; --link: #2258c7;
-    --good: #147047; --danger: #b42333;
+    --good: #147047; --danger: #b42333; --warn: #b45309;
+    --code-bg: #f1f5f9; --code-fg: #0f172a;
+    --hl-keyword: #b42333; --hl-string: #0b5394; --hl-comment: #52617a;
+    --hl-number: #7c2d12; --hl-title: #5b21b6; --hl-built: #14532d;
   }
   :root[data-theme='dark'] {
     color-scheme: dark;
     --canvas: #101827; --surface: #151f30; --rail: #121b2b; --line: #2d3c55;
     --ink: #eff4ff; --muted: #afbdd4; --soft: #1b3050; --link: #9bbcff;
-    --good: #77d9aa; --danger: #ff9ca6;
+    --good: #77d9aa; --danger: #ff9ca6; --warn: #fbbf24;
+    --code-bg: #0b1220; --code-fg: #e2e8f0;
+    --hl-keyword: #ff9ca6; --hl-string: #93c5fd; --hl-comment: #94a3b8;
+    --hl-number: #fdba74; --hl-title: #c4b5fd; --hl-built: #86efac;
   }
   body { @apply bg-canvas font-sans text-sm text-ink; }
   h1, h2, h3 { @apply font-display; }
@@ -44,6 +51,16 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* Theme-aware accessible syntax highlighting (WCAG 2.2 AA in light & dark) */
+  pre code.hljs { background: transparent; color: var(--code-fg); padding: 0; }
+  .hljs { color: var(--code-fg); background: transparent; }
+  .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-deletion { color: var(--hl-keyword); }
+  .hljs-string, .hljs-regexp, .hljs-attr, .hljs-addition { color: var(--hl-string); }
+  .hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
+  .hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable { color: var(--hl-number); }
+  .hljs-title, .hljs-section, .hljs-function { color: var(--hl-title); }
+  .hljs-built_in, .hljs-type, .hljs-class, .hljs-name { color: var(--hl-built); }
 
   :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
     outline: 2px solid var(--link);

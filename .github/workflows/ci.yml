@@ -1,0 +1,121 @@
+name: DocuMind CI Quality Gates
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/**"]
+
+permissions:
+  contents: read
+
+# NOTE: No automatic production deployment step is included.
+jobs:
+  backend-quality-and-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HF_HUB_OFFLINE: "0"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.12"
+          cache: pip
+
+      - name: Install dependencies and QA tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.13.0
+          pip install -r requirements.txt -r requirements-api.txt
+          pip install pytest pytest-cov ruff mypy bandit pip-audit
+
+      - name: Backend lint (Ruff)
+        run: ruff check --select E,W,F,B,S,C90,SIM,UP,PERF,RUF config.py documind_api.py app.py index_documents.py services rag evaluation
+
+      - name: Type checking (Mypy)
+        run: mypy --ignore-missing-imports documind_api.py config.py services rag
+
+      - name: Security static scan (Bandit)
+        run: bandit -r config.py documind_api.py app.py index_documents.py services rag -ll
+
+      - name: Dependency vulnerability scan (pip-audit)
+        run: pip-audit -r requirements.txt -r requirements-api.txt
+
+      - name: Generate synthetic PDF fixtures and AI eval dataset
+        run: |
+          python tests/fixtures/pdf_factory.py
+          python tests/test_data/build_eval_dataset.py
+
+      - name: Run automated tests with branch coverage
+        run: |
+          pytest -m "not live and not slow" \
+            --cov=config --cov=documind_api --cov=services --cov=rag --cov=index_documents \
+            --cov-branch --cov-report=xml:qa_reports/coverage.xml \
+            --cov-report=term-missing \
+            --junitxml=qa_reports/junit_results.xml \
+            tests/
+
+      - name: Run real MiniLM RAG evaluation
+        run: pytest -m "rag and slow" tests/rag/test_rag_evaluation.py
+
+      - name: Upload backend QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-qa-artifacts
+          path: qa_reports/
+
+  frontend-quality-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          VITE_API_BASE_URL: "https://api-placeholder.invalid"
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+
+  docker-build-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t documind-api:ci .
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: documind-api:ci
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - name: Smoke test container startup
+        run: |
+          docker run -d --name documind-smoke -p 8000:8000 \
+            -e DOCUMIND_ENV=development documind-api:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/api/health
+          docker stop documind-smoke && docker rm documind-smoke

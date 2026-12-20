@@ -1,0 +1,4 @@
+# Security & Dependency Reassessment
+
+- **Remediated locally:** `BUG-002` (single-user demo token gate w/ `hmac.compare_digest` + fail-closed `503` in prod), `BUG-004` (strict CORS), `BUG-008` (decoded control chars & reserved names), `BUG-009` (removed `unsafe_allow_html`), `BUG-010` (`<untrusted_document_context>` fence + separate `system_instruction` + citation/secret output sanitizer), `BUG-015` (hashed query logging), `BUG-023` (rate limiter `429`, `DELETE /api/documents/{key}`, PDF `/JS` warning/block flag), `BUG-024` (security headers middleware), `BUG-026` (non-root `Dockerfile`, `no-new-privileges`).
+- **Blocked CVE Scans:** `pip-audit`, `npm audit`, `trivy`, `bandit`, `semgrep`, `gitleaks`, `OWASP ZAP`, `garak`/`promptfoo` remain **BLOCKED** offline (wired into `.github/workflows/ci.yml`).
