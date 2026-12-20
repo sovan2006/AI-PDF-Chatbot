@@ -1,0 +1,190 @@
+{
+  "light": [
+    {
+      "pair": "ink on canvas",
+      "fg": "#0f172a",
+      "bg": "#f8faff",
+      "ratio": 17.1,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "ink on surface",
+      "fg": "#0f172a",
+      "bg": "#ffffff",
+      "ratio": 17.85,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "muted on canvas",
+      "fg": "#52617a",
+      "bg": "#f8faff",
+      "ratio": 6.0,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "muted on surface",
+      "fg": "#52617a",
+      "bg": "#ffffff",
+      "ratio": 6.27,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "link on soft",
+      "fg": "#2258c7",
+      "bg": "#edf4ff",
+      "ratio": 5.77,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "link on surface",
+      "fg": "#2258c7",
+      "bg": "#ffffff",
+      "ratio": 6.39,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "white on primary (#2563eb)",
+      "fg": "#ffffff",
+      "bg": "#2563eb",
+      "ratio": 5.17,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "good on surface",
+      "fg": "#147047",
+      "bg": "#ffffff",
+      "ratio": 6.11,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "danger on surface",
+      "fg": "#b42333",
+      "bg": "#ffffff",
+      "ratio": 6.5,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    }
+  ],
+  "dark": [
+    {
+      "pair": "ink on canvas",
+      "fg": "#eff4ff",
+      "bg": "#101827",
+      "ratio": 16.12,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "ink on surface",
+      "fg": "#eff4ff",
+      "bg": "#151f30",
+      "ratio": 15.0,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "muted on canvas",
+      "fg": "#afbdd4",
+      "bg": "#101827",
+      "ratio": 9.35,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "muted on surface",
+      "fg": "#afbdd4",
+      "bg": "#151f30",
+      "ratio": 8.7,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "link on soft",
+      "fg": "#9bbcff",
+      "bg": "#1b3050",
+      "ratio": 6.96,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "link on surface",
+      "fg": "#9bbcff",
+      "bg": "#151f30",
+      "ratio": 8.68,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "white on primary (#2563eb)",
+      "fg": "#ffffff",
+      "bg": "#2563eb",
+      "ratio": 5.17,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "good on surface",
+      "fg": "#77d9aa",
+      "bg": "#151f30",
+      "ratio": 9.67,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "danger on surface",
+      "fg": "#ff9ca6",
+      "bg": "#151f30",
+      "ratio": 8.31,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "DARK BUG: ink (#eff4ff) on hardcoded pre bg-slate-100 (#f1f5f9)",
+      "fg": "#eff4ff",
+      "bg": "#f1f5f9",
+      "ratio": 1.01,
+      "aa_normal_text": false,
+      "aa_large_or_ui": false
+    },
+    {
+      "pair": "DARK BUG: hljs github keyword (#d73a49) on dark surface (#151f30)",
+      "fg": "#d73a49",
+      "bg": "#151f30",
+      "ratio": 3.61,
+      "aa_normal_text": false,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "DARK BUG: disabled btn text-link (#9bbcff) on bg-soft (#1b3050)",
+      "fg": "#9bbcff",
+      "bg": "#1b3050",
+      "ratio": 6.96,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    },
+    {
+      "pair": "amber-500 status dot on rail light",
+      "fg": "#f59e0b",
+      "bg": "#f8fafc",
+      "ratio": 2.05,
+      "aa_normal_text": false,
+      "aa_large_or_ui": false
+    },
+    {
+      "pair": "amber-500 status dot on rail dark",
+      "fg": "#f59e0b",
+      "bg": "#121b2b",
+      "ratio": 8.03,
+      "aa_normal_text": true,
+      "aa_large_or_ui": true
+    }
+  ]
+}

@@ -49,15 +49,7 @@ class RetrievalEvaluator:
         ).lower()
 
 
-        matched_keywords = []
-
-        for keyword in expected_keywords:
-
-            if keyword.lower() in combined_text:
-
-                matched_keywords.append(
-                    keyword
-                )
+        matched_keywords = [kw for kw in expected_keywords if kw.lower() in combined_text]
 
 
         total_keywords = len(

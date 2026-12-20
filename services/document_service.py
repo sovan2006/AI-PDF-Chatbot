@@ -1,276 +1,190 @@
 import hashlib
+import logging
+import os
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
 from langchain_community.document_loaders import PyPDFLoader
 
+from config import CHUNK_OVERLAP, CHUNK_SIZE, COLLECTION_NAME
+from rag.embedding_manager import EmbeddingManager
 from rag.text_cleaner import clean_documents
 from rag.text_splitter import split_documents
-from rag.embedding_manager import EmbeddingManager
 from rag.vector_store import VectorStoreManager
+
+log = logging.getLogger(__name__)
 
 
 class DocumentService:
     """
-    Handles PDF upload, processing, and indexing.
+    Handles PDF validation, deduplication, atomic persistence, and indexing.
 
-    Pipeline:
-        Uploaded PDF
-        -> Validate
-        -> SHA-256 Hash
-        -> Duplicate Check
-        -> Save
-        -> Load
-        -> Clean
-        -> Chunk
-        -> Embed
-        -> ChromaDB
+    Safe Pipeline:
+        Validate in-memory -> SHA-256 -> Duplicate & Collision check
+        -> Stage temp file -> Load -> Clean -> Chunk -> Embed
+        -> Upsert ChromaDB -> Atomic promote to final path (rollback on error)
     """
 
     def __init__(
         self,
         upload_directory: str,
         vectorstore_directory: str,
-        collection_name: str = "pdf_documents",
-        chunk_size: int = 500,
-        chunk_overlap: int = 50
+        collection_name: str = COLLECTION_NAME,
+        chunk_size: int = CHUNK_SIZE,
+        chunk_overlap: int = CHUNK_OVERLAP,
     ):
-        self.upload_directory = Path(
-            upload_directory
-        ).resolve()
-
-        self.vectorstore_directory = Path(
-            vectorstore_directory
-        ).resolve()
-
+        self.upload_directory = Path(upload_directory).resolve()
+        self.vectorstore_directory = Path(vectorstore_directory).resolve()
         self.collection_name = collection_name
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
+        self._write_lock = threading.RLock()
 
-        self.upload_directory.mkdir(
-            parents=True,
-            exist_ok=True
-        )
+        self.upload_directory.mkdir(parents=True, exist_ok=True)
+        self.vectorstore_directory.mkdir(parents=True, exist_ok=True)
 
-        self.vectorstore_directory.mkdir(
-            parents=True,
-            exist_ok=True
+        self.embedding_manager = EmbeddingManager()
+        self.vector_store = VectorStoreManager(
+            persist_directory=str(self.vectorstore_directory),
+            collection_name=self.collection_name,
         )
-
-        self.embedding_manager = (
-            EmbeddingManager()
-        )
-
-        self.vector_store = (
-            VectorStoreManager(
-                persist_directory=str(
-                    self.vectorstore_directory
-                ),
-                collection_name=self.collection_name
-            )
-        )
-
-        print(
-            "Document Service Initialized."
-        )
+        print("Document Service Initialized.")
 
     @staticmethod
-    def _calculate_file_hash(
-        file_bytes: bytes
-    ) -> str:
-        return hashlib.sha256(
-            file_bytes
-        ).hexdigest()
+    def _calculate_file_hash(file_bytes: bytes) -> str:
+        return hashlib.sha256(file_bytes).hexdigest()
 
-    def _is_file_indexed(
-        self,
-        file_hash: str
-    ) -> bool:
+    def _is_file_indexed(self, file_hash: str) -> bool:
         result = self.vector_store.collection.get(
-            where={
-                "file_hash": file_hash
-            },
-            limit=1
+            where={"file_hash": file_hash},
+            limit=1,
+            include=[],
         )
+        return bool(result and result.get("ids"))
 
-        return bool(
-            result
-            and result.get("ids")
-        )
+    def _filename_in_index(self, filename: str) -> bool:
+        existing = self.vector_store.collection.get(include=["metadatas"])
+        for meta in existing.get("metadatas") or []:
+            if not meta:
+                continue
+            src = meta.get("source")
+            if src and Path(src).name == filename:
+                return True
+        return False
 
-    def save_uploaded_file(
-        self,
-        uploaded_file: Any
-    ) -> tuple[Path, str]:
+    def _validate_upload(self, uploaded_file: Any) -> tuple[str, bytes, str]:
         if uploaded_file is None:
-            raise ValueError(
-                "Uploaded file cannot be None."
-            )
-
-        filename = Path(
-            uploaded_file.name
-        ).name
-
-        if not filename.lower().endswith(
-            ".pdf"
-        ):
-            raise ValueError(
-                "Only PDF files are supported."
-            )
-
+            raise ValueError("Uploaded file cannot be None.")
+        filename = Path(str(uploaded_file.name).replace("\\", "/")).name
+        if not filename or not filename.lower().endswith(".pdf"):
+            raise ValueError("Only PDF files are supported.")
         file_bytes = uploaded_file.getvalue()
-
         if not file_bytes:
-            raise ValueError(
-                "Uploaded PDF is empty."
+            raise ValueError("Uploaded PDF is empty.")
+        file_hash = self._calculate_file_hash(file_bytes)
+        return filename, file_bytes, file_hash
+
+    def save_uploaded_file(self, uploaded_file: Any) -> tuple[Path, str]:
+        """Validate and save a PDF safely without overwriting existing files."""
+        filename, file_bytes, file_hash = self._validate_upload(uploaded_file)
+        file_path = self.upload_directory / filename
+        if file_path.exists() or file_path.is_symlink():
+            raise FileExistsError(
+                f"Filename '{filename}' already exists. Rename the PDF and try again."
             )
-
-        file_hash = (
-            self._calculate_file_hash(
-                file_bytes
-            )
-        )
-
-        file_path = (
-            self.upload_directory
-            / filename
-        )
-
-        file_path.write_bytes(
-            file_bytes
-        )
-
-        print(
-            f"Saved PDF: {filename}"
-        )
-
+        file_path.write_bytes(file_bytes)
+        print(f"Saved PDF: {filename}")
         return file_path, file_hash
 
-    def load_pdf(
-        self,
-        file_path: Path
-    ):
+    def load_pdf(self, file_path: Path):
         try:
-            loader = PyPDFLoader(
-                str(file_path)
-            )
-
+            loader = PyPDFLoader(str(file_path))
             documents = loader.load()
-
         except Exception as error:
-            raise RuntimeError(
-                f"Failed to load PDF: {error}"
-            ) from error
-
+            raise RuntimeError(f"Failed to load PDF: {error}") from error
         if not documents:
-            raise ValueError(
-                "No readable text found in PDF."
-            )
-
-        print(
-            f"Loaded PDF: {file_path.name}"
-        )
-
-        print(
-            "Total Pages:",
-            len(documents)
-        )
-
+            raise ValueError("No readable text found in PDF.")
+        print(f"Loaded PDF: {file_path.name} ({len(documents)} pages)")
         return documents
 
-    def process_uploaded_file(
-        self,
-        uploaded_file: Any
-    ) -> dict:
-        file_path, file_hash = (
-            self.save_uploaded_file(
-                uploaded_file
-            )
-        )
+    def process_uploaded_file(self, uploaded_file: Any) -> dict:
+        filename, file_bytes, file_hash = self._validate_upload(uploaded_file)
+        final_path = self.upload_directory / filename
 
-        if self._is_file_indexed(
-            file_hash
-        ):
-            return {
-                "status": "duplicate",
-                "filename": file_path.name,
-                "message": (
-                    "This PDF is already indexed."
-                ),
-                "indexed_documents": (
-                    self.vector_store
-                    .get_collection_count()
+        with self._write_lock:
+            # 1. Duplicate check BEFORE any disk mutation
+            if self._is_file_indexed(file_hash):
+                return {
+                    "status": "duplicate",
+                    "filename": filename,
+                    "message": "This PDF is already indexed.",
+                    "indexed_documents": self.vector_store.get_collection_count(),
+                }
+
+            # 2. Collision check BEFORE writing to disk (prevents silent overwrite)
+            if final_path.exists() or final_path.is_symlink() or self._filename_in_index(filename):
+                raise FileExistsError(
+                    "This filename is already in use. Rename your PDF and try again."
                 )
-            }
 
-        documents = self.load_pdf(
-            file_path
-        )
+            # 3. Stage into a temp file inside upload_directory (same filesystem for atomic os.replace)
+            temp_path: Path | None = None
+            stored_in_db = False
+            try:
+                fd, raw_tmp = tempfile.mkstemp(prefix=".staging_", suffix=".pdf", dir=str(self.upload_directory))
+                temp_path = Path(raw_tmp)
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(file_bytes)
+                    stream.flush()
 
-        for document in documents:
-            document.metadata[
-                "file_hash"
-            ] = file_hash
+                documents = self.load_pdf(temp_path)
+                total_pages = len(documents)
+                for document in documents:
+                    document.metadata["source"] = str(final_path)
+                    document.metadata["filename"] = filename
+                    document.metadata["file_hash"] = file_hash
+                    document.metadata["total_pages"] = total_pages
 
-            document.metadata[
-                "filename"
-            ] = file_path.name
+                cleaned_documents = clean_documents(documents)
+                chunks = split_documents(
+                    documents=cleaned_documents,
+                    chunk_size=self.chunk_size,
+                    chunk_overlap=self.chunk_overlap,
+                )
+                if not chunks:
+                    raise ValueError("No document chunks were created.")
 
-        cleaned_documents = (
-            clean_documents(
-                documents
-            )
-        )
+                embeddings = self.embedding_manager.generate_embeddings(
+                    [chunk.page_content for chunk in chunks]
+                )
+                self.vector_store.add_documents(documents=chunks, embeddings=embeddings)
+                stored_in_db = True
 
-        chunks = split_documents(
-            documents=cleaned_documents,
-            chunk_size=self.chunk_size,
-            chunk_overlap=self.chunk_overlap
-        )
+                # 4. Atomic promote once vectors are safely persisted
+                os.replace(temp_path, final_path)
+                temp_path = None
 
-        if not chunks:
-            raise ValueError(
-                "No document chunks were created."
-            )
-
-        chunk_texts = [
-            chunk.page_content
-            for chunk in chunks
-        ]
-
-        embeddings = (
-            self.embedding_manager
-            .generate_embeddings(
-                chunk_texts
-            )
-        )
-
-        self.vector_store.add_documents(
-            documents=chunks,
-            embeddings=embeddings
-        )
-
-        result = {
-            "status": "indexed",
-            "filename": file_path.name,
-            "file_hash": file_hash,
-            "pages": len(documents),
-            "cleaned_pages": len(
-                cleaned_documents
-            ),
-            "chunks": len(chunks),
-            "embeddings": len(embeddings),
-            "indexed_documents": (
-                self.vector_store
-                .get_collection_count()
-            )
-        }
-
-        print(
-            "Document Processing Complete:"
-        )
-
-        print(result)
-
-        return result
-    
+                result = {
+                    "status": "indexed",
+                    "filename": filename,
+                    "file_hash": file_hash,
+                    "pages": total_pages,
+                    "cleaned_pages": len(cleaned_documents),
+                    "chunks": len(chunks),
+                    "embeddings": len(embeddings),
+                    "indexed_documents": self.vector_store.get_collection_count(),
+                }
+                print("Document Processing Complete:", result)
+                return result
+            except Exception:
+                # Roll back staged file AND any vectors written before failure
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
+                if stored_in_db:
+                    try:
+                        self.vector_store.delete_by_source(str(final_path))
+                    except Exception as cleanup_error:
+                        log.warning("Vector rollback failed (%s)", type(cleanup_error).__name__)
+                raise

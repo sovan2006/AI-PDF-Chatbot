@@ -1,0 +1,62 @@
+{
+  "generated_at": "2026-12-20T22:47:05.345515+00:00",
+  "branch": "fix/comprehensive-qa-remediation",
+  "baseline_dashboard": {
+    "generated_at": "2026-12-20T22:34:10.633840+00:00",
+    "total_designed": 318,
+    "total_applicable": 311,
+    "total_executed": 260,
+    "passed": 233,
+    "failed": 27,
+    "blocked": 33,
+    "not_run": 18,
+    "not_applicable": 7,
+    "pass_rate_pct": 89.62,
+    "execution_coverage_pct": 83.6,
+    "automation_coverage_pct": 81.99,
+    "overall_line_coverage_pct": 70.64,
+    "backend_non_ui_coverage_pct": 84.99,
+    "branch_coverage_pct": null,
+    "defects": {
+      "P0": 2,
+      "P1": 10,
+      "P2": 16,
+      "P3": 5
+    },
+    "total_defects": 33,
+    "release_decision": "NO-GO"
+  },
+  "pytest_after": {
+    "tests": 125,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "time_s": 28.46
+  },
+  "pass_rate_executed_pytest_pct": 100.0,
+  "overall_line_coverage_pct": 83.47,
+  "backend_non_ui_coverage_pct": 90.52,
+  "branch_coverage_pct": null,
+  "ruff_non_e501_count": 0,
+  "ruff_total_count": 85,
+  "main_bundle_raw_kb": 95.37,
+  "main_bundle_gzip_kb": 29.8,
+  "defect_status_counts": {
+    "MITIGATED": 2,
+    "FIXED": 29,
+    "PARTIAL": 2
+  },
+  "rag_after_t0": {
+    "dense_doc_r5": 0.9867,
+    "bm25_doc_r5": 0.9467,
+    "hybrid_doc_r5": 0.9867,
+    "hybrid_mrr": 0.9627,
+    "hybrid_page_r5": 0.96
+  },
+  "rag_after_t035": {
+    "hybrid_doc_r5": 0.88,
+    "abstained": 8,
+    "unanswerable_total": 15
+  },
+  "release_decision": "NO-GO (READY FOR STAGING / LOCAL DEPLOY)"
+}

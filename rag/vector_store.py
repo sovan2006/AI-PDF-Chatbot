@@ -1,517 +1,208 @@
-import os
 import hashlib
+import logging
+import os
+import threading
 
 import chromadb
 
+log = logging.getLogger(__name__)
+
 
 class VectorStoreManager:
-
     def __init__(
         self,
         persist_directory="vectorstore",
         collection_name="pdf_documents",
     ):
-
-        self.persist_directory = os.path.abspath(
-            persist_directory
-        )
-
+        self.persist_directory = os.path.abspath(persist_directory)
         self.collection_name = collection_name
-
         self.client = None
         self.collection = None
-
+        self._lock = threading.RLock()
+        self._version = 0
         self._initialize_store()
 
-
-    # --------------------------------------------------
-    # INITIALIZE VECTOR STORE
-    # --------------------------------------------------
+    @property
+    def version(self) -> int:
+        """Monotonic mutation version for safe read-side cache invalidation."""
+        return self._version
 
     def _initialize_store(self):
-
-        os.makedirs(
-            self.persist_directory,
-            exist_ok=True,
-        )
-
+        os.makedirs(self.persist_directory, exist_ok=True)
         try:
-
-            self.client = chromadb.PersistentClient(
-                path=self.persist_directory
+            self.client = chromadb.PersistentClient(path=self.persist_directory)
+            self.collection = self.client.get_or_create_collection(
+                name=self.collection_name,
+                metadata={
+                    "description": "PDF documents for AI Knowledge Assistant",
+                    "hnsw:space": "cosine",
+                },
             )
-
-            self.collection = (
-                self.client.get_or_create_collection(
-                    name=self.collection_name,
-                    metadata={
-                        "description":
-                        "PDF documents for AI Knowledge Assistant",
-
-                        "hnsw:space": "cosine",
-                    },
-                )
-            )
-
         except Exception as error:
+            raise RuntimeError(f"Failed to initialize vector store: {error}") from error
 
-            raise RuntimeError(
-                "Failed to initialize vector store: "
-                f"{error}"
-            ) from error
+        meta = self.collection.metadata or {}
+        space = meta.get("hnsw:space")
+        if space != "cosine":
+            log.warning(
+                "Collection '%s' uses hnsw:space=%r instead of 'cosine'; "
+                "dense similarity scores (1 - distance) may be miscalibrated.",
+                self.collection_name,
+                space,
+            )
 
+        print("Vector Store Directory:", self.persist_directory)
+        print("Initialized Collection:", self.collection_name)
+        print("Documents in Collection:", self.collection.count())
 
-        print(
-            "Vector Store Directory:",
-            self.persist_directory,
-        )
-
-        print(
-            "Initialized Collection:",
-            self.collection_name,
-        )
-
-        print(
-            "Documents in Collection:",
-            self.collection.count(),
-        )
-
-
-    # --------------------------------------------------
-    # CREATE UNIQUE CHUNK ID
-    # --------------------------------------------------
-
-    def _create_chunk_id(
-        self,
-        document,
-    ):
-
+    def _create_chunk_id(self, document):
         metadata = document.metadata
+        source = metadata.get("source", "unknown")
+        page = metadata.get("page", 0)
+        chunk_index = metadata.get("chunk_index", 0)
+        unique_content = f"{source}|{page}|{chunk_index}|{document.page_content}"
+        return f"chunk_{hashlib.sha256(unique_content.encode('utf-8')).hexdigest()}"
 
-        source = metadata.get(
-            "source",
-            "unknown",
-        )
-
-        page = metadata.get(
-            "page",
-            0,
-        )
-
-        chunk_index = metadata.get(
-            "chunk_index",
-            0,
-        )
-
-        content = document.page_content
-
-
-        unique_content = (
-            f"{source}|"
-            f"{page}|"
-            f"{chunk_index}|"
-            f"{content}"
-        )
-
-
-        chunk_hash = hashlib.sha256(
-            unique_content.encode("utf-8")
-        ).hexdigest()
-
-
-        return f"chunk_{chunk_hash}"
-
-
-    # --------------------------------------------------
-    # ADD DOCUMENTS
-    # --------------------------------------------------
-
-    def add_documents(
-        self,
-        documents,
-        embeddings,
-    ):
-
+    def add_documents(self, documents, embeddings):
         if documents is None:
-
-            raise ValueError(
-                "Documents cannot be None."
-            )
-
-
+            raise ValueError("Documents cannot be None.")
         if embeddings is None:
-
-            raise ValueError(
-                "Embeddings cannot be None."
-            )
-
-
+            raise ValueError("Embeddings cannot be None.")
         if len(documents) == 0:
-
-            raise ValueError(
-                "Documents cannot be empty."
-            )
-
-
+            raise ValueError("Documents cannot be empty.")
         if len(documents) != len(embeddings):
+            raise ValueError("Number of documents and embeddings must be equal.")
 
-            raise ValueError(
-                "Number of documents and embeddings "
-                "must be equal."
-            )
+        ids: list[str] = []
+        metadatas: list[dict] = []
+        document_contents: list[str] = []
+        embedding_list: list[list[float]] = []
 
-
-        ids = []
-
-        metadatas = []
-
-        document_contents = []
-
-        embedding_list = []
-
-
-        for document, embedding in zip(
-            documents,
-            embeddings,
-        ):
-
-            doc_id = self._create_chunk_id(
-                document
-            )
-
-
-            ids.append(
-                doc_id
-            )
-
-
-            metadata = dict(
-                document.metadata
-            )
-
-
-            metadatas.append(
-                metadata
-            )
-
-
-            document_contents.append(
-                document.page_content
-            )
-
-
-            if hasattr(
-                embedding,
-                "tolist",
-            ):
-
+        for document, embedding in zip(documents, embeddings, strict=True):
+            metadata = dict(document.metadata or {})
+            if not metadata:
+                raise ValueError(
+                    "Each document must include non-empty metadata for ChromaDB."
+                )
+            ids.append(self._create_chunk_id(document))
+            metadatas.append(metadata)
+            document_contents.append(document.page_content)
+            if hasattr(embedding, "tolist"):
                 embedding = embedding.tolist()
+            embedding_list.append(embedding)
 
+        with self._lock:
+            max_batch = max(1, int(self.client.get_max_batch_size()))
+            try:
+                for start in range(0, len(ids), max_batch):
+                    end = start + max_batch
+                    self.collection.upsert(
+                        ids=ids[start:end],
+                        embeddings=embedding_list[start:end],
+                        metadatas=metadatas[start:end],
+                        documents=document_contents[start:end],
+                    )
+                self._version += 1
+            except Exception as error:
+                raise RuntimeError(f"Failed to store documents: {error}") from error
 
-            embedding_list.append(
-                embedding
-            )
+            total = self.collection.count()
 
+        print(f"Stored {len(documents)} chunks.")
+        print("Total Documents in Collection:", total)
 
-        try:
+    def delete_by_source(self, source: str) -> int:
+        """Delete all chunks belonging to `source` and return removed chunk count."""
+        if not source or not isinstance(source, str):
+            raise ValueError("source must be a non-empty string.")
+        with self._lock:
+            existing = self.collection.get(where={"source": source}, include=[])
+            ids = existing.get("ids") or []
+            if not ids:
+                return 0
+            self.collection.delete(ids=ids)
+            self._version += 1
+            return len(ids)
 
-            self.collection.upsert(
-                ids=ids,
-                embeddings=embedding_list,
-                metadatas=metadatas,
-                documents=document_contents,
-            )
-
-        except Exception as error:
-
-            raise RuntimeError(
-                "Failed to store documents: "
-                f"{error}"
-            ) from error
-
-
-        print(
-            f"Stored {len(documents)} chunks."
-        )
-
-        print(
-            "Total Documents in Collection:",
-            self.collection.count(),
-        )
-
-
-    # --------------------------------------------------
-    # VECTOR SEARCH
-    # --------------------------------------------------
-
-    def search(
-        self,
-        query_embedding,
-        top_k=5,
-        source_filter=None,
-    ):
-        """
-        Search ChromaDB using query embedding.
-
-        Optional source_filter limits search
-        to one specific PDF document.
-        """
-
+    def search(self, query_embedding, top_k=5, source_filter=None):
+        """Search ChromaDB using query embedding with optional source filter."""
         if query_embedding is None:
+            raise ValueError("Query embedding cannot be None.")
+        if top_k <= 0:
+            raise ValueError("top_k must be greater than 0.")
 
-            raise ValueError(
-                "Query embedding cannot be None."
-            )
-
-
-        collection_count = (
-            self.collection.count()
-        )
-
-
+        collection_count = self.collection.count()
         if collection_count == 0:
-
             return []
 
-
-        if top_k <= 0:
-
-            raise ValueError(
-                "top_k must be greater than 0."
-            )
-
-
-        if hasattr(
-            query_embedding,
-            "tolist",
-        ):
-
-            query_embedding = (
-                query_embedding.tolist()
-            )
-
+        if hasattr(query_embedding, "tolist"):
+            query_embedding = query_embedding.tolist()
 
         query_parameters = {
-            "query_embeddings": [
-                query_embedding
-            ],
-
-            "n_results": min(
-                top_k,
-                collection_count,
-            ),
-
-            "include": [
-                "documents",
-                "metadatas",
-                "distances",
-            ],
+            "query_embeddings": [query_embedding],
+            "n_results": min(top_k, collection_count),
+            "include": ["documents", "metadatas", "distances"],
         }
-
-
-        # ----------------------------------------------
-        # DOCUMENT SOURCE FILTER
-        # ----------------------------------------------
-
         if source_filter:
-
-            query_parameters[
-                "where"
-            ] = {
-                "source": source_filter
-            }
-
+            query_parameters["where"] = {"source": source_filter}
 
         try:
-
-            results = self.collection.query(
-                **query_parameters
-            )
-
+            results = self.collection.query(**query_parameters)
         except Exception as error:
+            raise RuntimeError(f"Vector search failed: {error}") from error
 
-            raise RuntimeError(
-                "Vector search failed: "
-                f"{error}"
-            ) from error
-
-
-        ids = results.get(
-            "ids",
-            [[]],
-        )[0]
-
-
-        documents = results.get(
-            "documents",
-            [[]],
-        )[0]
-
-
-        metadatas = results.get(
-            "metadatas",
-            [[]],
-        )[0]
-
-
-        distances = results.get(
-            "distances",
-            [[]],
-        )[0]
-
+        ids = results.get("ids", [[]])[0]
+        documents = results.get("documents", [[]])[0]
+        metadatas = results.get("metadatas", [[]])[0]
+        distances = results.get("distances", [[]])[0]
 
         search_results = []
-
-
-        for rank, (
-            doc_id,
-            document,
-            metadata,
-            distance,
-        ) in enumerate(
-            zip(
-                ids,
-                documents,
-                metadatas,
-                distances,
-            ),
+        for rank, (doc_id, document, metadata, distance) in enumerate(
+            zip(ids, documents, metadatas, distances, strict=True),
             start=1,
         ):
-
-            distance = float(
-                distance
-            )
-
-
-            similarity_score = (
-                1.0 - distance
-            )
-
-
+            dist_val = float(distance)
             search_results.append(
                 {
                     "id": doc_id,
-
                     "document": document,
-
-                    "metadata":
-                    metadata or {},
-
-                    "distance":
-                    distance,
-
-                    "similarity_score":
-                    similarity_score,
-
-                    "rank":
-                    rank,
+                    "metadata": metadata or {},
+                    "distance": dist_val,
+                    "similarity_score": 1.0 - dist_val,
+                    "rank": rank,
                 }
             )
-
-
         return search_results
 
-
-    # --------------------------------------------------
-    # GET INDEXED DOCUMENT SOURCES
-    # --------------------------------------------------
-
     def get_document_sources(self):
-        """
-        Return unique document source paths
-        stored in ChromaDB.
-        """
-
+        """Return unique sorted document source paths stored in ChromaDB."""
         try:
-
-            results = self.collection.get(
-                include=[
-                    "metadatas"
-                ]
-            )
-
-
-            metadatas = results.get(
-                "metadatas",
-                []
-            )
-
-
-            sources = set()
-
-
-            for metadata in metadatas:
-
-                if not metadata:
-
-                    continue
-
-
-                source = metadata.get(
-                    "source"
-                )
-
-
-                if source:
-
-                    sources.add(
-                        source
-                    )
-
-
+            results = self.collection.get(include=["metadatas"])
+            metadatas = results.get("metadatas") or []
             return sorted(
-                sources
+                {m.get("source") for m in metadatas if m and m.get("source")}
             )
-
-
         except Exception as error:
-
-            raise RuntimeError(
-                "Failed to retrieve document sources: "
-                f"{error}"
-            ) from error
-
-
-    # --------------------------------------------------
-    # GET DOCUMENT OPTIONS
-    # --------------------------------------------------
+            raise RuntimeError(f"Failed to retrieve document sources: {error}") from error
 
     def get_document_options(self):
-        """
-        Return:
-
-        {
-            filename: source_path
-        }
-        """
-
-        sources = (
-            self.get_document_sources()
-        )
-
-
-        document_options = {}
-
-
+        """Return `{display_label: source_path}` disambiguating basename collisions."""
+        sources = self.get_document_sources()
+        counts: dict[str, int] = {}
         for source in sources:
+            name = os.path.basename(source)
+            counts[name] = counts.get(name, 0) + 1
 
-            filename = os.path.basename(
-                source
-            )
-
-
-            document_options[
-                filename
-            ] = source
-
-
+        document_options: dict[str, str] = {}
+        for source in sources:
+            name = os.path.basename(source)
+            if counts[name] > 1:
+                short_id = hashlib.sha256(source.encode("utf-8")).hexdigest()[:6]
+                label = f"{name} ({short_id})"
+            else:
+                label = name
+            document_options[label] = source
         return document_options
 
-
-    # --------------------------------------------------
-    # COLLECTION COUNT
-    # --------------------------------------------------
-
     def get_collection_count(self):
-
         return self.collection.count()

@@ -1,0 +1,168 @@
+{
+  "note": "Deterministic embeddings + mocked LLM (no live Gemini network cost). Real FastAPI + real ChromaDB + real PyPDF + real BM25.",
+  "memory_mb": {
+    "rss_start": 1347.98,
+    "rss_end": 1255.33,
+    "rss_delta": -92.65,
+    "python_current": 18.4,
+    "python_peak": 19.49
+  },
+  "upload_timings": {
+    "research_transformer.pdf": {
+      "ms": 58.38,
+      "bytes": 6215,
+      "pages": 6,
+      "chunks": 6
+    },
+    "cloud_security_policy.pdf": {
+      "ms": 45.22,
+      "bytes": 5103,
+      "pages": 5,
+      "chunks": 5
+    },
+    "large_multi_page_120p.pdf": {
+      "ms": 1562.37,
+      "bytes": 116394,
+      "pages": 120,
+      "chunks": 120
+    }
+  },
+  "health_concurrency": {
+    "c1": {
+      "workers": 1,
+      "requests": 10,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.02,
+      "rps": 491.8,
+      "p50_ms": 1.83,
+      "p90_ms": 2.25,
+      "p95_ms": 2.32,
+      "p99_ms": 2.32
+    },
+    "c5": {
+      "workers": 5,
+      "requests": 25,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.042,
+      "rps": 592.18,
+      "p50_ms": 1.13,
+      "p90_ms": 3.83,
+      "p95_ms": 4.63,
+      "p99_ms": 4.83
+    },
+    "c10": {
+      "workers": 10,
+      "requests": 40,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.066,
+      "rps": 608.77,
+      "p50_ms": 0.0,
+      "p90_ms": 3.4,
+      "p95_ms": 6.57,
+      "p99_ms": 8.95
+    },
+    "c25": {
+      "workers": 25,
+      "requests": 50,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.089,
+      "rps": 564.07,
+      "p50_ms": 0.0,
+      "p90_ms": 0.47,
+      "p95_ms": 1.58,
+      "p99_ms": 8.8
+    },
+    "c50": {
+      "workers": 50,
+      "requests": 50,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.088,
+      "rps": 569.76,
+      "p50_ms": 0.0,
+      "p90_ms": 0.85,
+      "p95_ms": 2.58,
+      "p99_ms": 6.45
+    }
+  },
+  "chat_concurrency_mocked_llm": {
+    "c1": {
+      "workers": 1,
+      "requests": 10,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.249,
+      "rps": 40.18,
+      "p50_ms": 11.88,
+      "p90_ms": 12.68,
+      "p95_ms": 140.92,
+      "p99_ms": 140.92
+    },
+    "c5": {
+      "workers": 5,
+      "requests": 25,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.218,
+      "rps": 114.93,
+      "p50_ms": 8.52,
+      "p90_ms": 17.47,
+      "p95_ms": 20.91,
+      "p99_ms": 31.57
+    },
+    "c10": {
+      "workers": 10,
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.261,
+      "rps": 114.89,
+      "p50_ms": 7.12,
+      "p90_ms": 22.12,
+      "p95_ms": 23.43,
+      "p99_ms": 24.95
+    },
+    "c25": {
+      "workers": 25,
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.285,
+      "rps": 105.29,
+      "p50_ms": 1.65,
+      "p90_ms": 14.95,
+      "p95_ms": 22.45,
+      "p99_ms": 37.96
+    },
+    "c50": {
+      "workers": 50,
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "elapsed_s": 0.286,
+      "rps": 105.03,
+      "p50_ms": 1.1,
+      "p90_ms": 14.42,
+      "p95_ms": 21.64,
+      "p99_ms": 23.37
+    }
+  },
+  "bm25_rebuild_scaling": {
+    "50": {
+      "p50_ms": 0.33,
+      "p95_ms": 6.18
+    },
+    "200": {
+      "p50_ms": 0.53,
+      "p95_ms": 21.87
+    },
+    "1000": {
+      "p50_ms": 1.45,
+      "p95_ms": 111.22
+    }
+  }
+}

@@ -1,0 +1,1451 @@
+[
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 10,
+      "row": 712
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/app.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 10,
+            "row": 712
+          },
+          "location": {
+            "column": 10,
+            "row": 712
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 10,
+      "row": 712
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 712,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 11,
+      "row": 86
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/config.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 11,
+            "row": 86
+          },
+          "location": {
+            "column": 11,
+            "row": 86
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 11,
+      "row": 86
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 86,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 96,
+      "row": 35
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 35
+    },
+    "message": "Line too long (95 > 88)",
+    "noqa_row": 35,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 110,
+      "row": 43
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 43
+    },
+    "message": "Line too long (109 > 88)",
+    "noqa_row": 43,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 111,
+      "row": 55
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 55
+    },
+    "message": "Line too long (110 > 88)",
+    "noqa_row": 55,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 92,
+      "row": 60
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 60
+    },
+    "message": "Line too long (91 > 88)",
+    "noqa_row": 60,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 112,
+      "row": 130
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 130
+    },
+    "message": "Line too long (111 > 88)",
+    "noqa_row": 130,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 96,
+      "row": 138
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 138
+    },
+    "message": "Line too long (95 > 88)",
+    "noqa_row": 138,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 93,
+      "row": 150
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 150
+    },
+    "message": "Line too long (92 > 88)",
+    "noqa_row": 150,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 113,
+      "row": 151
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 151
+    },
+    "message": "Line too long (112 > 88)",
+    "noqa_row": 151,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 95,
+      "row": 165
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 165
+    },
+    "message": "Line too long (94 > 88)",
+    "noqa_row": 165,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 96,
+      "row": 166
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 166
+    },
+    "message": "Line too long (95 > 88)",
+    "noqa_row": 166,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 106,
+      "row": 168
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 168
+    },
+    "message": "Line too long (105 > 88)",
+    "noqa_row": 168,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 96,
+      "row": 173
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 173
+    },
+    "message": "Line too long (95 > 88)",
+    "noqa_row": 173,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 109,
+      "row": 175
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 175
+    },
+    "message": "Line too long (108 > 88)",
+    "noqa_row": 175,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 128,
+      "row": 176
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 176
+    },
+    "message": "Line too long (127 > 88)",
+    "noqa_row": 176,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 121,
+      "row": 179
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 179
+    },
+    "message": "Line too long (120 > 88)",
+    "noqa_row": 179,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 109,
+      "row": 184
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 184
+    },
+    "message": "Line too long (108 > 88)",
+    "noqa_row": 184,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "B008",
+    "end_location": {
+      "column": 53,
+      "row": 189
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 44,
+      "row": 189
+    },
+    "message": "Do not perform function call `File` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+    "noqa_row": 189,
+    "url": "https://docs.astral.sh/ruff/rules/function-call-in-default-argument"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 101,
+      "row": 196
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 196
+    },
+    "message": "Line too long (100 > 88)",
+    "noqa_row": 196,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 93,
+      "row": 220
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 220
+    },
+    "message": "Line too long (92 > 88)",
+    "noqa_row": 220,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 113,
+      "row": 221
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 221
+    },
+    "message": "Line too long (112 > 88)",
+    "noqa_row": 221,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "E501",
+    "end_location": {
+      "column": 130,
+      "row": 224
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/documind_api.py",
+    "fix": null,
+    "location": {
+      "column": 89,
+      "row": 224
+    },
+    "message": "Line too long (129 > 88)",
+    "noqa_row": 224,
+    "url": "https://docs.astral.sh/ruff/rules/line-too-long"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 2,
+      "row": 66
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/evaluation/evaluation_dataset.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 2,
+            "row": 66
+          },
+          "location": {
+            "column": 2,
+            "row": 66
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 2,
+      "row": 66
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 66,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "PERF401",
+    "end_location": {
+      "column": 18,
+      "row": 60
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/evaluation/retrieval_evaluator.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 58
+    },
+    "message": "Use a list comprehension to create a transformed list",
+    "noqa_row": 58,
+    "url": "https://docs.astral.sh/ruff/rules/manual-list-comprehension"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 10,
+      "row": 166
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/evaluation/retrieval_evaluator.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 10,
+            "row": 166
+          },
+          "location": {
+            "column": 10,
+            "row": 166
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 10,
+      "row": 166
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 166,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 26,
+      "row": 273
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/evaluation/retriever_comparison.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 26,
+            "row": 273
+          },
+          "location": {
+            "column": 26,
+            "row": 273
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 26,
+      "row": 273
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 273,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 22,
+      "row": 163
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/index_documents.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 22,
+            "row": 163
+          },
+          "location": {
+            "column": 22,
+            "row": 163
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 22,
+      "row": 163
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 163,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "C901",
+    "end_location": {
+      "column": 17,
+      "row": 118
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/bm25_retriever.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 118
+    },
+    "message": "`retrieve` is too complex (12 > 10)",
+    "noqa_row": 118,
+    "url": "https://docs.astral.sh/ruff/rules/complex-structure"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 35,
+      "row": 294
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/bm25_retriever.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 35,
+            "row": 294
+          },
+          "location": {
+            "column": 35,
+            "row": 294
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 35,
+      "row": 294
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 294,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "C901",
+    "end_location": {
+      "column": 22,
+      "row": 35
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/context_builder.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 35
+    },
+    "message": "`build_context` is too complex (14 > 10)",
+    "noqa_row": 35,
+    "url": "https://docs.astral.sh/ruff/rules/complex-structure"
+  },
+  {
+    "cell": null,
+    "code": "SIM108",
+    "end_location": {
+      "column": 40,
+      "row": 159
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/context_builder.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": "page_number = page + 1 if isinstance(page, int) else \"Unknown\"",
+          "end_location": {
+            "column": 40,
+            "row": 159
+          },
+          "location": {
+            "column": 13,
+            "row": 150
+          }
+        }
+      ],
+      "message": "Replace `if`-`else`-block with `page_number = page + 1 if isinstance(page, int) else \"Unknown\"`"
+    },
+    "location": {
+      "column": 13,
+      "row": 150
+    },
+    "message": "Use ternary operator `page_number = page + 1 if isinstance(page, int) else \"Unknown\"` instead of `if`-`else`-block",
+    "noqa_row": 150,
+    "url": "https://docs.astral.sh/ruff/rules/if-else-block-instead-of-if-exp"
+  },
+  {
+    "cell": null,
+    "code": "SIM105",
+    "end_location": {
+      "column": 25,
+      "row": 239
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/context_builder.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": "import contextlib\n",
+          "end_location": {
+            "column": 1,
+            "row": 2
+          },
+          "location": {
+            "column": 1,
+            "row": 2
+          }
+        },
+        {
+          "content": "with contextlib.suppress(TypeError, ValueError)",
+          "end_location": {
+            "column": 20,
+            "row": 223
+          },
+          "location": {
+            "column": 17,
+            "row": 223
+          }
+        },
+        {
+          "content": "",
+          "end_location": {
+            "column": 1,
+            "row": 240
+          },
+          "location": {
+            "column": 1,
+            "row": 234
+          }
+        }
+      ],
+      "message": "Replace `try`-`except`-`pass` with `with contextlib.suppress(TypeError, ValueError): ...`"
+    },
+    "location": {
+      "column": 17,
+      "row": 223
+    },
+    "message": "Use `contextlib.suppress(TypeError, ValueError)` instead of `try`-`except`-`pass`",
+    "noqa_row": 223,
+    "url": "https://docs.astral.sh/ruff/rules/suppressible-exception"
+  },
+  {
+    "cell": null,
+    "code": "SIM105",
+    "end_location": {
+      "column": 25,
+      "row": 260
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/context_builder.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": "import contextlib\n",
+          "end_location": {
+            "column": 1,
+            "row": 2
+          },
+          "location": {
+            "column": 1,
+            "row": 2
+          }
+        },
+        {
+          "content": "with contextlib.suppress(TypeError, ValueError)",
+          "end_location": {
+            "column": 20,
+            "row": 244
+          },
+          "location": {
+            "column": 17,
+            "row": 244
+          }
+        },
+        {
+          "content": "",
+          "end_location": {
+            "column": 1,
+            "row": 261
+          },
+          "location": {
+            "column": 1,
+            "row": 255
+          }
+        }
+      ],
+      "message": "Replace `try`-`except`-`pass` with `with contextlib.suppress(TypeError, ValueError): ...`"
+    },
+    "location": {
+      "column": 17,
+      "row": 244
+    },
+    "message": "Use `contextlib.suppress(TypeError, ValueError)` instead of `try`-`except`-`pass`",
+    "noqa_row": 244,
+    "url": "https://docs.astral.sh/ruff/rules/suppressible-exception"
+  },
+  {
+    "cell": null,
+    "code": "SIM105",
+    "end_location": {
+      "column": 25,
+      "row": 281
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/context_builder.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": "import contextlib\n",
+          "end_location": {
+            "column": 1,
+            "row": 2
+          },
+          "location": {
+            "column": 1,
+            "row": 2
+          }
+        },
+        {
+          "content": "with contextlib.suppress(TypeError, ValueError)",
+          "end_location": {
+            "column": 20,
+            "row": 265
+          },
+          "location": {
+            "column": 17,
+            "row": 265
+          }
+        },
+        {
+          "content": "",
+          "end_location": {
+            "column": 1,
+            "row": 282
+          },
+          "location": {
+            "column": 1,
+            "row": 276
+          }
+        }
+      ],
+      "message": "Replace `try`-`except`-`pass` with `with contextlib.suppress(TypeError, ValueError): ...`"
+    },
+    "location": {
+      "column": 17,
+      "row": 265
+    },
+    "message": "Use `contextlib.suppress(TypeError, ValueError)` instead of `try`-`except`-`pass`",
+    "noqa_row": 265,
+    "url": "https://docs.astral.sh/ruff/rules/suppressible-exception"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 10,
+      "row": 321
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/context_builder.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 10,
+            "row": 321
+          },
+          "location": {
+            "column": 10,
+            "row": 321
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 10,
+      "row": 321
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 321,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 25,
+      "row": 105
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/document_loader.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 25,
+            "row": 105
+          },
+          "location": {
+            "column": 25,
+            "row": 105
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 25,
+      "row": 105
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 105,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 40,
+      "row": 168
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/embedding_manager.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 40,
+            "row": 168
+          },
+          "location": {
+            "column": 40,
+            "row": 168
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 40,
+      "row": 168
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 168,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "C901",
+    "end_location": {
+      "column": 17,
+      "row": 232
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/hybrid_retriever.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 232
+    },
+    "message": "`retrieve` is too complex (13 > 10)",
+    "noqa_row": 232,
+    "url": "https://docs.astral.sh/ruff/rules/complex-structure"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 35,
+      "row": 535
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/hybrid_retriever.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 35,
+            "row": 535
+          },
+          "location": {
+            "column": 35,
+            "row": 535
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 35,
+      "row": 535
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 535,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 22,
+      "row": 82
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/prompt_template.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 22,
+            "row": 82
+          },
+          "location": {
+            "column": 22,
+            "row": 82
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 22,
+      "row": 82
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 82,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "C901",
+    "end_location": {
+      "column": 24,
+      "row": 66
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/rag_generator.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 66
+    },
+    "message": "`generate_answer` is too complex (11 > 10)",
+    "noqa_row": 66,
+    "url": "https://docs.astral.sh/ruff/rules/complex-structure"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 10,
+      "row": 268
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/rag_generator.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 10,
+            "row": 268
+          },
+          "location": {
+            "column": 10,
+            "row": 268
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 10,
+      "row": 268
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 268,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "C901",
+    "end_location": {
+      "column": 17,
+      "row": 43
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/retriever.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 43
+    },
+    "message": "`retrieve` is too complex (18 > 10)",
+    "noqa_row": 43,
+    "url": "https://docs.astral.sh/ruff/rules/complex-structure"
+  },
+  {
+    "cell": null,
+    "code": "B905",
+    "end_location": {
+      "column": 14,
+      "row": 317
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/retriever.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": ", strict=False",
+          "end_location": {
+            "column": 26,
+            "row": 316
+          },
+          "location": {
+            "column": 26,
+            "row": 316
+          }
+        }
+      ],
+      "message": "Add explicit value for parameter `strict=`"
+    },
+    "location": {
+      "column": 13,
+      "row": 312
+    },
+    "message": "`zip()` without an explicit `strict=` parameter",
+    "noqa_row": 312,
+    "url": "https://docs.astral.sh/ruff/rules/zip-without-explicit-strict"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 35,
+      "row": 389
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/retriever.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 35,
+            "row": 389
+          },
+          "location": {
+            "column": 35,
+            "row": 389
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 35,
+      "row": 389
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 389,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 29,
+      "row": 74
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/text_cleaner.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 29,
+            "row": 74
+          },
+          "location": {
+            "column": 29,
+            "row": 74
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 29,
+      "row": 74
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 74,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 29,
+      "row": 78
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/text_splitter.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 29,
+            "row": 78
+          },
+          "location": {
+            "column": 29,
+            "row": 78
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 29,
+      "row": 78
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 78,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "B905",
+    "end_location": {
+      "column": 10,
+      "row": 176
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/vector_store.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": ", strict=False",
+          "end_location": {
+            "column": 23,
+            "row": 175
+          },
+          "location": {
+            "column": 23,
+            "row": 175
+          }
+        }
+      ],
+      "message": "Add explicit value for parameter `strict=`"
+    },
+    "location": {
+      "column": 36,
+      "row": 173
+    },
+    "message": "`zip()` without an explicit `strict=` parameter",
+    "noqa_row": 173,
+    "url": "https://docs.astral.sh/ruff/rules/zip-without-explicit-strict"
+  },
+  {
+    "cell": null,
+    "code": "B905",
+    "end_location": {
+      "column": 14,
+      "row": 377
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/vector_store.py",
+    "fix": {
+      "applicability": "unsafe",
+      "edits": [
+        {
+          "content": ", strict=False",
+          "end_location": {
+            "column": 26,
+            "row": 376
+          },
+          "location": {
+            "column": 26,
+            "row": 376
+          }
+        }
+      ],
+      "message": "Add explicit value for parameter `strict=`"
+    },
+    "location": {
+      "column": 13,
+      "row": 372
+    },
+    "message": "`zip()` without an explicit `strict=` parameter",
+    "noqa_row": 372,
+    "url": "https://docs.astral.sh/ruff/rules/zip-without-explicit-strict"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 39,
+      "row": 517
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/rag/vector_store.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 39,
+            "row": 517
+          },
+          "location": {
+            "column": 39,
+            "row": 517
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 39,
+      "row": 517
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 517,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W293",
+    "end_location": {
+      "column": 5,
+      "row": 276
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/services/document_service.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "",
+          "end_location": {
+            "column": 5,
+            "row": 276
+          },
+          "location": {
+            "column": 1,
+            "row": 276
+          }
+        }
+      ],
+      "message": "Remove whitespace from blank line"
+    },
+    "location": {
+      "column": 1,
+      "row": 276
+    },
+    "message": "Blank line contains whitespace",
+    "noqa_row": 276,
+    "url": "https://docs.astral.sh/ruff/rules/blank-line-with-whitespace"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 5,
+      "row": 276
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/services/document_service.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 5,
+            "row": 276
+          },
+          "location": {
+            "column": 5,
+            "row": 276
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 5,
+      "row": 276
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 276,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 25,
+      "row": 54
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/services/llm_manager.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 25,
+            "row": 54
+          },
+          "location": {
+            "column": 25,
+            "row": 54
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 25,
+      "row": 54
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 54,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  },
+  {
+    "cell": null,
+    "code": "W292",
+    "end_location": {
+      "column": 22,
+      "row": 259
+    },
+    "filename": "/Users/sovanbarik/Desktop/AI-PDF-Chatbot-main/services/rag_service.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "\n",
+          "end_location": {
+            "column": 22,
+            "row": 259
+          },
+          "location": {
+            "column": 22,
+            "row": 259
+          }
+        }
+      ],
+      "message": "Add trailing newline"
+    },
+    "location": {
+      "column": 22,
+      "row": 259
+    },
+    "message": "No newline at end of file",
+    "noqa_row": 259,
+    "url": "https://docs.astral.sh/ruff/rules/missing-newline-at-end-of-file"
+  }
+]

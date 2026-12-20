@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpRight, BookOpen, Braces, ChevronDown, CircleHelp, Copy, FileScan, FileText, FlaskConical, Layers3, Link2, LoaderCircle, Paperclip, RotateCcw, Sparkles, UploadCloud, X } from 'lucide-react'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
@@ -6,7 +6,6 @@ import math from 'remark-math'
 import katex from 'rehype-katex'
 import highlight from 'rehype-highlight'
 import 'katex/dist/katex.min.css'
-import 'highlight.js/styles/github.css'
 import { type Answer, type DocumentInfo, type Source } from './api'
 import { card, Fade, IconButton, IntelligenceArt, Mark, primary } from './ui'
 
@@ -74,6 +73,24 @@ function citationPlugin(tree: Node, ranks: Set<number>) {
   walk(tree)
 }
 
+function AnswerMarkdown({ answer, sources, onSource }: { answer: string; sources: Source[]; onSource: (rank: number) => void }) {
+  const rankKey = sources.map(s => s.rank).join(',')
+  const plugins = useMemo(() => {
+    const rankSet = new Set(sources.map(s => s.rank))
+    return [gfm, math, () => (tree: Node) => citationPlugin(tree, rankSet)]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rankKey])
+  return <Markdown remarkPlugins={plugins} rehypePlugins={[katex, highlight]} components={{
+    table: ({ children }) => <div className="overflow-auto"><table>{children}</table></div>,
+    a: ({ href, children }) => {
+      const rank = /^#documind-source-(\d+)$/.exec(href || '')?.[1]
+      return rank && sources.some(s => s.rank === Number(rank))
+        ? <button className="inline-flex min-h-11 items-center rounded-lg bg-soft px-2 font-semibold text-link hover:underline" onClick={() => onSource(Number(rank))}>{children}</button>
+        : <a href={href} target="_blank" rel="noreferrer">{children}</a>
+    },
+  }}>{answer}</Markdown>
+}
+
 export function Messages({ thread, pending, compact, show, retry, copy, download }: {
   thread: Thread; pending?: string; compact: boolean; show: (turn: Exchange, rank?: number) => void; retry: (turn: Exchange) => void; copy: (s: string) => void; download: (s: string) => void
 }) {
@@ -90,11 +107,8 @@ export function Messages({ thread, pending, compact, show, retry, copy, download
           <div className="mb-2 font-display font-extrabold">DocuMind AI</div>
           {turn.id === pending ? <div className="flex items-center gap-2 text-muted" role="status"><LoaderCircle size={17} className="animate-spin"/> Searching documents and generating an answer…</div> : turn.error || !turn.reply ?
             <div className="rounded-xl border border-line bg-surface p-3"><p className="text-danger" role="alert">{turn.error || 'This request did not finish.'}</p><button disabled={!!pending} className="mt-1 inline-flex min-h-11 items-center gap-2 font-semibold text-link disabled:opacity-50" onClick={() => retry(turn)}><RotateCcw size={16}/> Retry</button></div>
-            : <><div className={`space-y-3 [overflow-wrap:anywhere] [&_a]:text-link [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_h2]:text-lg [&_h2]:font-extrabold [&_h3]:font-bold [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-slate-100 [&_pre]:p-3 [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6 [&_.katex-display]:overflow-auto ${compact ? 'leading-6' : 'leading-7'}`}>
-              <Markdown remarkPlugins={[gfm, math, () => (tree: Node) => citationPlugin(tree, new Set(turn.reply?.sources.map(s => s.rank)))]} rehypePlugins={[katex, highlight]} components={{
-                table: ({ children }) => <div className="overflow-auto"><table>{children}</table></div>,
-                a: ({ href, children }) => { const rank = /^#documind-source-(\d+)$/.exec(href || '')?.[1]; return rank && turn.reply?.sources.some(s => s.rank === Number(rank)) ? <button className="inline-flex min-h-11 items-center rounded-lg bg-soft px-2 font-semibold text-link hover:underline" onClick={() => show(turn, Number(rank))}>{children}</button> : <a href={href} target="_blank" rel="noreferrer">{children}</a> },
-              }}>{turn.reply.answer}</Markdown>
+            : <><div className={`space-y-3 [overflow-wrap:anywhere] [&_a]:text-link [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_h2]:text-lg [&_h2]:font-extrabold [&_h3]:font-bold [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-line [&_pre]:bg-[var(--code-bg)] [&_pre]:p-3 [&_pre]:text-[var(--code-fg)] [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6 [&_.katex-display]:overflow-auto ${compact ? 'leading-6' : 'leading-7'}`}>
+              <AnswerMarkdown answer={turn.reply.answer} sources={turn.reply.sources} onSource={r => show(turn, r)}/>
             </div><div className="mt-2 flex flex-wrap items-center gap-1"><IconButton icon={Copy} label="Copy answer" onClick={() => copy(turn.reply!.answer)}/><IconButton icon={RotateCcw} label="Regenerate answer" disabled={!!pending} onClick={() => retry(turn)}/><IconButton icon={BookOpen} label="View sources" onClick={() => show(turn)}/><IconButton icon={ArrowDownToLine} label="Export answer" onClick={() => download(turn.reply!.answer)}/></div></>}
         </div></Fade>
       </div>)}

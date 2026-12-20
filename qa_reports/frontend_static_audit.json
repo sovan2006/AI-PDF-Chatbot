@@ -1,0 +1,48 @@
+{
+  "total_loc": 791,
+  "files": {
+    "frontend/src/App.tsx": {
+      "loc": 258,
+      "signals": [
+        "localStorage"
+      ]
+    },
+    "frontend/src/Conversation.tsx": {
+      "loc": 136,
+      "signals": []
+    },
+    "frontend/src/Library.tsx": {
+      "loc": 65,
+      "signals": []
+    },
+    "frontend/src/Reader.tsx": {
+      "loc": 118,
+      "signals": [
+        "credentials-include"
+      ]
+    },
+    "frontend/src/api.ts": {
+      "loc": 33,
+      "signals": [
+        "credentials-include"
+      ]
+    },
+    "frontend/src/index.css": {
+      "loc": 63,
+      "signals": []
+    },
+    "frontend/src/main.tsx": {
+      "loc": 10,
+      "signals": []
+    },
+    "frontend/src/ui.tsx": {
+      "loc": 107,
+      "signals": []
+    },
+    "frontend/src/vite-env.d.ts": {
+      "loc": 1,
+      "signals": []
+    }
+  },
+  "unused_deps_check": []
+}

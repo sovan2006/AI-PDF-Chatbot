@@ -1,0 +1,198 @@
+{
+  "total_loc": 5110,
+  "files": {
+    "app.py": {
+      "loc": 712,
+      "sloc": 439,
+      "classes": 0,
+      "functions": 4,
+      "max_cc": 9,
+      "max_cc_fn": "render_sources",
+      "duplicate_globals": {}
+    },
+    "config.py": {
+      "loc": 86,
+      "sloc": 32,
+      "classes": 0,
+      "functions": 0,
+      "max_cc": 1,
+      "max_cc_fn": "",
+      "duplicate_globals": {
+        "TOP_K": 2,
+        "HYBRID_CANDIDATE_K": 2,
+        "RRF_K": 2
+      }
+    },
+    "documind_api.py": {
+      "loc": 224,
+      "sloc": 188,
+      "classes": 4,
+      "functions": 15,
+      "max_cc": 17,
+      "max_cc_fn": "process_pdf",
+      "duplicate_globals": {}
+    },
+    "evaluation/evaluation_dataset.py": {
+      "loc": 66,
+      "sloc": 66,
+      "classes": 0,
+      "functions": 0,
+      "max_cc": 1,
+      "max_cc_fn": "",
+      "duplicate_globals": {}
+    },
+    "evaluation/retrieval_evaluator.py": {
+      "loc": 166,
+      "sloc": 124,
+      "classes": 1,
+      "functions": 3,
+      "max_cc": 6,
+      "max_cc_fn": "evaluate_question",
+      "duplicate_globals": {}
+    },
+    "evaluation/retriever_comparison.py": {
+      "loc": 273,
+      "sloc": 187,
+      "classes": 1,
+      "functions": 5,
+      "max_cc": 8,
+      "max_cc_fn": "evaluate_retriever",
+      "duplicate_globals": {}
+    },
+    "index_documents.py": {
+      "loc": 163,
+      "sloc": 86,
+      "classes": 0,
+      "functions": 1,
+      "max_cc": 10,
+      "max_cc_fn": "index_documents",
+      "duplicate_globals": {}
+    },
+    "rag/bm25_retriever.py": {
+      "loc": 294,
+      "sloc": 198,
+      "classes": 1,
+      "functions": 4,
+      "max_cc": 14,
+      "max_cc_fn": "retrieve",
+      "duplicate_globals": {}
+    },
+    "rag/context_builder.py": {
+      "loc": 321,
+      "sloc": 190,
+      "classes": 1,
+      "functions": 2,
+      "max_cc": 15,
+      "max_cc_fn": "build_context",
+      "duplicate_globals": {}
+    },
+    "rag/document_loader.py": {
+      "loc": 105,
+      "sloc": 66,
+      "classes": 0,
+      "functions": 1,
+      "max_cc": 7,
+      "max_cc_fn": "load_all_pdfs",
+      "duplicate_globals": {}
+    },
+    "rag/embedding_manager.py": {
+      "loc": 168,
+      "sloc": 131,
+      "classes": 1,
+      "functions": 4,
+      "max_cc": 8,
+      "max_cc_fn": "generate_embeddings",
+      "duplicate_globals": {}
+    },
+    "rag/hybrid_retriever.py": {
+      "loc": 535,
+      "sloc": 347,
+      "classes": 1,
+      "functions": 3,
+      "max_cc": 14,
+      "max_cc_fn": "retrieve",
+      "duplicate_globals": {}
+    },
+    "rag/prompt_template.py": {
+      "loc": 82,
+      "sloc": 57,
+      "classes": 1,
+      "functions": 2,
+      "max_cc": 5,
+      "max_cc_fn": "build_prompt",
+      "duplicate_globals": {}
+    },
+    "rag/rag_generator.py": {
+      "loc": 268,
+      "sloc": 167,
+      "classes": 1,
+      "functions": 2,
+      "max_cc": 11,
+      "max_cc_fn": "generate_answer",
+      "duplicate_globals": {}
+    },
+    "rag/retriever.py": {
+      "loc": 389,
+      "sloc": 236,
+      "classes": 1,
+      "functions": 2,
+      "max_cc": 21,
+      "max_cc_fn": "retrieve",
+      "duplicate_globals": {}
+    },
+    "rag/text_cleaner.py": {
+      "loc": 74,
+      "sloc": 46,
+      "classes": 0,
+      "functions": 2,
+      "max_cc": 4,
+      "max_cc_fn": "clean_documents",
+      "duplicate_globals": {}
+    },
+    "rag/text_splitter.py": {
+      "loc": 78,
+      "sloc": 62,
+      "classes": 0,
+      "functions": 1,
+      "max_cc": 7,
+      "max_cc_fn": "split_documents",
+      "duplicate_globals": {}
+    },
+    "rag/vector_store.py": {
+      "loc": 517,
+      "sloc": 319,
+      "classes": 1,
+      "functions": 8,
+      "max_cc": 9,
+      "max_cc_fn": "search",
+      "duplicate_globals": {}
+    },
+    "services/document_service.py": {
+      "loc": 276,
+      "sloc": 227,
+      "classes": 1,
+      "functions": 6,
+      "max_cc": 5,
+      "max_cc_fn": "process_uploaded_file",
+      "duplicate_globals": {}
+    },
+    "services/llm_manager.py": {
+      "loc": 54,
+      "sloc": 35,
+      "classes": 1,
+      "functions": 2,
+      "max_cc": 3,
+      "max_cc_fn": "generate_response",
+      "duplicate_globals": {}
+    },
+    "services/rag_service.py": {
+      "loc": 259,
+      "sloc": 153,
+      "classes": 1,
+      "functions": 2,
+      "max_cc": 11,
+      "max_cc_fn": "ask_question",
+      "duplicate_globals": {}
+    }
+  }
+}

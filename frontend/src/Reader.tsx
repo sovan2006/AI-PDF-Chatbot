@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ChevronLeft, ChevronRight, Expand, LoaderCircle, Minus, Plus, Scan, Search, Shrink, X } from 'lucide-react'
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { api, type DocumentInfo } from './api'
+import { api, authHeaders, type DocumentInfo } from './api'
 import { field, IconButton, outline } from './ui'
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -50,7 +50,7 @@ export default function Reader({ document, initialPage, close }: { document: Doc
   const top = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let current = true
-    const task = getDocument({ url: api.pdf(document.id), withCredentials: true })
+    const task = getDocument({ url: api.pdf(document.id), httpHeaders: authHeaders() })
     task.promise.then(value => {
       if (!current) return
       setPdf(value)
@@ -88,8 +88,13 @@ export default function Reader({ document, initialPage, close }: { document: Doc
   }, [])
   function go(target: number) {
     if (!pdf) return
-    const next = Number.isFinite(target) ? Math.max(1, Math.min(pdf.numPages, target)) : page
+    const next = Number.isFinite(target) && target >= 1 ? Math.min(pdf.numPages, Math.floor(target)) : page
     setPage(next); setPageText(String(next)); host.current?.scrollTo(0, 0)
+  }
+  function commitPageInput() {
+    const trimmed = pageText.trim()
+    if (!trimmed) { setPageText(String(page)); return }
+    go(Number(trimmed))
   }
   const thumbs = pdf ? Array.from({ length: Math.min(pdf.numPages, 5) }, (_, i) => i + Math.max(1, Math.min(page - 2, pdf.numPages - 4))) : []
   return <div ref={top} className="flex h-full min-h-0 flex-col bg-surface">
@@ -97,13 +102,13 @@ export default function Reader({ document, initialPage, close }: { document: Doc
     {pdf && <div className="space-y-2 border-b border-line p-2">
       <div className="flex flex-wrap items-center justify-center">
         <IconButton icon={ChevronLeft} label="Previous page" disabled={page <= 1} onClick={() => go(page - 1)}/>
-        <form onSubmit={e => { e.preventDefault(); go(Number(pageText)) }} className="flex items-center gap-1 text-muted"><input aria-label="Page number" className={`${field} w-13 px-1 text-center`} inputMode="numeric" value={pageText} onChange={e => setPageText(e.target.value)} onBlur={() => go(Number(pageText))}/> / {pdf.numPages}</form>
+        <form onSubmit={e => { e.preventDefault(); commitPageInput() }} className="flex items-center gap-1 text-muted"><input aria-label="Page number" className={`${field} w-13 px-1 text-center`} inputMode="numeric" value={pageText} onChange={e => setPageText(e.target.value)} onBlur={commitPageInput}/> / {pdf.numPages}</form>
         <IconButton icon={ChevronRight} label="Next page" disabled={page >= pdf.numPages} onClick={() => go(page + 1)}/>
         <IconButton icon={Minus} label="Zoom out" disabled={zoom <= .5} onClick={() => setZoom(z => Math.max(.5, z - .25))}/>
         <IconButton icon={Plus} label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(z => Math.min(3, z + .25))}/>
         <IconButton icon={Scan} label="Fit to width" onClick={() => setZoom(1)}/>
         {window.document.fullscreenEnabled && <IconButton icon={full ? Shrink : Expand} label={full ? 'Exit fullscreen' : 'Fullscreen reader'} onClick={() => { void (full ? window.document.exitFullscreen() : top.current?.requestFullscreen())?.catch(() => setError('Fullscreen is unavailable in this browser.')) }}/>}
-        <a className="grid size-11 place-items-center rounded-xl text-muted hover:bg-soft" href={api.pdf(document.id, true)} title="Download original PDF" aria-label="Download original PDF"><ArrowDownToLine size={18}/></a>
+        <IconButton icon={ArrowDownToLine} label="Download original PDF" onClick={() => { void api.downloadPdf(document.id, document.filename).catch(e => setError(e instanceof Error ? e.message : 'Download failed.')) }}/>
       </div>
       <form className="flex gap-1" onSubmit={e => { e.preventDefault(); setSearch(query.trim().replace(/\s+/g, ' ')) }}><input className={`${field} w-0 flex-1`} type="search" aria-label="Search PDF text" placeholder="Find text in PDF" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setSearch('') }}/><IconButton icon={Search} type="submit" label="Find text"/></form>
       {search && <div className="flex flex-wrap items-center gap-1 text-muted" role="status">{matches === null ? 'Searching…' : searchError ? 'PDF text could not be searched.' : !matches.length ? 'No matching text.' : matches.map(p => <button className={outline} key={p} onClick={() => go(p)}>Page {p}</button>)}</div>}

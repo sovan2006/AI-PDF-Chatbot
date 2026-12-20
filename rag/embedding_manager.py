@@ -2,20 +2,11 @@ from sentence_transformers import SentenceTransformer
 
 
 class EmbeddingManager:
-    """
-    Handles document and query embedding generation.
-    """
+    """Handles document and query embedding generation across ST 3.x-5.x."""
 
-    def __init__(
-        self,
-        model_name: str = "all-MiniLM-L6-v2"
-    ):
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         self.model_name = model_name
-
-        print(
-            "Loading embedding model:",
-            self.model_name
-        )
+        print("Loading embedding model:", self.model_name)
 
         try:
             try:
@@ -24,145 +15,82 @@ class EmbeddingManager:
                     local_files_only=True,
                 )
             except Exception:
-                self.model = SentenceTransformer(
-                    self.model_name
-                )
-
+                self.model = SentenceTransformer(self.model_name)
         except Exception as error:
-            raise RuntimeError(
-                "Failed to load embedding model: "
-                f"{error}"
-            ) from error
+            raise RuntimeError(f"Failed to load embedding model: {error}") from error
 
-        # --------------------------------------------------
-        # Get embedding dimension
-        # --------------------------------------------------
+        # Support both sentence-transformers 5.x (get_embedding_dimension)
+        # and 2.x-4.x (get_sentence_embedding_dimension).
+        dim_fn = getattr(self.model, "get_embedding_dimension", None)
+        if not callable(dim_fn):
+            dim_fn = getattr(self.model, "get_sentence_embedding_dimension", None)
+        if not callable(dim_fn):
+            raise RuntimeError(
+                "Failed to determine embedding dimension: model exposes neither "
+                "get_embedding_dimension nor get_sentence_embedding_dimension."
+            )
 
         try:
-            self.embedding_dimension = (
-                self.model.get_embedding_dimension()
-            )
-
+            raw_dim = dim_fn()
         except Exception as error:
-            raise RuntimeError(
-                "Failed to determine "
-                "embedding dimension."
-            ) from error
+            raise RuntimeError(f"Failed to determine embedding dimension: {error}") from error
 
-        if self.embedding_dimension is None:
-            raise RuntimeError(
-                "Could not determine "
-                "embedding dimension."
-            )
+        if raw_dim is None or int(raw_dim) <= 0:
+            raise RuntimeError(f"Invalid embedding dimension: {raw_dim}")
 
-        self.embedding_dimension = int(
-            self.embedding_dimension
-        )
+        self.embedding_dimension = int(raw_dim)
+        print("Embedding Dimension:", self.embedding_dimension)
 
-        print(
-            "Embedding Dimension:",
-            self.embedding_dimension
-        )
-
-    def generate_embeddings(
-        self,
-        texts: list[str]
-    ) -> list[list[float]]:
-        """
-        Generate embeddings for multiple texts.
-        """
-
+    def generate_embeddings(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
+        """Generate normalized embeddings preserving 1:1 alignment with `texts`."""
         if not isinstance(texts, list):
-            raise TypeError(
-                "Texts must be provided as a list."
-            )
-
+            raise TypeError("Texts must be provided as a list.")
         if not texts:
-            raise ValueError(
-                "Texts list cannot be empty."
-            )
+            raise ValueError("Texts list cannot be empty.")
 
-        cleaned_texts = []
-
-        for text in texts:
-
+        cleaned_texts: list[str] = []
+        for idx, text in enumerate(texts):
             if not isinstance(text, str):
-                raise TypeError(
-                    "Every text must be a string."
-                )
-
-            text = text.strip()
-
-            if text:
-                cleaned_texts.append(text)
-
-        if not cleaned_texts:
-            raise ValueError(
-                "No valid text found for embedding."
-            )
+                raise TypeError("Every text must be a string.")
+            stripped = text.strip()
+            if not stripped:
+                raise ValueError(f"Text at index {idx} is blank; cannot align embeddings.")
+            cleaned_texts.append(stripped)
 
         try:
             embeddings = self.model.encode(
                 cleaned_texts,
+                batch_size=batch_size,
                 convert_to_numpy=True,
                 show_progress_bar=False,
-                normalize_embeddings=True
+                normalize_embeddings=True,
             )
-
         except Exception as error:
-            raise RuntimeError(
-                "Failed to generate embeddings: "
-                f"{error}"
-            ) from error
+            raise RuntimeError(f"Failed to generate embeddings: {error}") from error
 
-        print(
-            "Embedding Shape:",
-            embeddings.shape
-        )
-
+        print("Embedding Shape:", embeddings.shape)
         return embeddings.tolist()
 
-    def generate_query_embedding(
-        self,
-        query: str
-    ) -> list[float]:
-        """
-        Generate embedding for a single query.
-        """
-
+    def generate_query_embedding(self, query: str) -> list[float]:
+        """Generate a normalized embedding for a single query string."""
         if not isinstance(query, str):
-            raise TypeError(
-                "Query must be a string."
-            )
-
-        query = query.strip()
-
-        if not query:
-            raise ValueError(
-                "Query cannot be empty."
-            )
+            raise TypeError("Query must be a string.")
+        cleaned = query.strip()
+        if not cleaned:
+            raise ValueError("Query cannot be empty.")
 
         try:
             embedding = self.model.encode(
-                query,
+                cleaned,
                 convert_to_numpy=True,
                 show_progress_bar=False,
-                normalize_embeddings=True
+                normalize_embeddings=True,
             )
-
         except Exception as error:
-            raise RuntimeError(
-                "Failed to generate query embedding: "
-                f"{error}"
-            ) from error
+            raise RuntimeError(f"Failed to generate query embedding: {error}") from error
 
         return embedding.tolist()
 
-    def get_embedding_dimension(
-        self
-    ) -> int:
-        """
-        Return embedding vector dimension.
-        """
-
+    def get_embedding_dimension(self) -> int:
+        """Return embedding vector dimension."""
         return self.embedding_dimension
