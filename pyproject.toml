@@ -1,0 +1,28 @@
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "S", "C90", "SIM", "UP", "PERF", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "unit: fast isolated unit tests",
+    "integration: cross-module integration tests",
+    "api: FastAPI endpoint and contract tests",
+    "database: vector store and persistence tests",
+    "functional: end-to-end PDF corpus functional tests",
+    "security: security, privacy, and static audit tests",
+    "rag: RAG retrieval and evaluation tests",
+    "llm: LLM client wrapper contract tests",
+    "performance: concurrency, scaling, and memory benchmarks",
+    "smoke: core happy-path smoke tests",
+    "regression: defect regression tests",
+    "slow: tests using real ML models or large corpora",
+    "live: tests requiring live external API credentials and approval",
+]

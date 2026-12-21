@@ -1,6 +1,8 @@
 import hashlib
 import os
 import shutil
+import tempfile
+from pathlib import Path
 
 from config import (
     CHUNK_OVERLAP,
@@ -39,6 +41,37 @@ def _attach_file_metadata(documents):
             doc.metadata["total_pages"] = page_counts[src]
 
 
+def _swap_vectorstore(target: Path, chunks, embeddings) -> int:
+    """Build ChromaDB in a sibling staging dir and swap atomically with rollback."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}_staging_", dir=str(target.parent)))
+    backup = target.parent / f".{target.name}_backup_{os.getpid()}"
+    try:
+        vector_store = VectorStoreManager(persist_directory=str(staging), collection_name=COLLECTION_NAME)
+        vector_store.add_documents(documents=chunks, embeddings=embeddings)
+        indexed_count = vector_store.collection.count()
+        del vector_store
+
+        if backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
+        moved_old = False
+        try:
+            if target.exists():
+                os.replace(target, backup)
+                moved_old = True
+            os.replace(staging, target)
+        except Exception:
+            if moved_old and backup.exists() and not target.exists():
+                os.replace(backup, target)
+            raise
+        if moved_old and backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
+        return indexed_count
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
 def index_documents():
     print("=" * 80)
     print("DOCUMENT INDEXING PIPELINE")
@@ -61,34 +94,20 @@ def index_documents():
         return
 
     _attach_file_metadata(documents)
-
     cleaned_documents = clean_documents(documents)
     if not cleaned_documents:
         print("\nNo documents remained after cleaning.")
         return
 
-    chunks = split_documents(
-        cleaned_documents,
-        chunk_size=CHUNK_SIZE,
-        chunk_overlap=CHUNK_OVERLAP,
-    )
+    chunks = split_documents(cleaned_documents, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
     if not chunks:
         print("\nNo chunks were generated.")
         return
 
-    if os.path.exists(VECTORSTORE_DIRECTORY):
-        print("\nRemoving old vector store...")
-        shutil.rmtree(VECTORSTORE_DIRECTORY)
-
     embedding_manager = EmbeddingManager()
-    vector_store = VectorStoreManager(
-        persist_directory=VECTORSTORE_DIRECTORY,
-        collection_name=COLLECTION_NAME,
-    )
     embeddings = embedding_manager.generate_embeddings([d.page_content for d in chunks])
-    vector_store.add_documents(documents=chunks, embeddings=embeddings)
-
-    print(f"\nIndexed {len(pdf_files)} PDF(s), {vector_store.collection.count()} chunks.")
+    indexed_count = _swap_vectorstore(Path(VECTORSTORE_DIRECTORY).resolve(), chunks, embeddings)
+    print(f"\nIndexed {len(pdf_files)} PDF(s), {indexed_count} chunks.")
 
 
 if __name__ == "__main__":

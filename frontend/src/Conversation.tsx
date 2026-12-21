@@ -6,7 +6,7 @@ import math from 'remark-math'
 import katex from 'rehype-katex'
 import highlight from 'rehype-highlight'
 import 'katex/dist/katex.min.css'
-import { type Answer, type DocumentInfo, type Source } from './api'
+import { isSafeExternalUrl, type Answer, type DocumentInfo, type Source } from './api'
 import { card, Fade, IconButton, IntelligenceArt, Mark, primary } from './ui'
 
 export type Exchange = { id: string; question: string; scope: string; topK: number; reply?: Answer; error?: string }
@@ -86,7 +86,9 @@ function AnswerMarkdown({ answer, sources, onSource }: { answer: string; sources
       const rank = /^#documind-source-(\d+)$/.exec(href || '')?.[1]
       return rank && sources.some(s => s.rank === Number(rank))
         ? <button className="inline-flex min-h-11 items-center rounded-lg bg-soft px-2 font-semibold text-link hover:underline" onClick={() => onSource(Number(rank))}>{children}</button>
-        : <a href={href} target="_blank" rel="noreferrer">{children}</a>
+        : isSafeExternalUrl(href)
+          ? <a href={href} target="_blank" rel="noreferrer">{children}</a>
+          : <span>{children}</span>
     },
   }}>{answer}</Markdown>
 }

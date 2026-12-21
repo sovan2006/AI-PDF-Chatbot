@@ -147,7 +147,7 @@
 ### BUG-025 [P2] — BM25 index rebuilt from scratch via full ChromaDB fetch on every query
 - **Status:** **FIXED**
 - **Files:** `rag/bm25_retriever.py:45-115,202`
-- **Resolution:** BM25Retriever caches tokenized index keyed by (vector_store.version, document_filter) with write/delete invalidation. 1,000-chunk P50 dropped 34.60ms -> 2.11ms (16.4x).
+- **Resolution:** BM25Retriever caches tokenized index keyed by (vector_store.version, document_filter) with write/delete invalidation. 1,000-chunk P50 dropped 33.08ms -> 1.45ms (22.8x).
 - **Regression Test:** `test_api_concurrency_bm25_scaling_and_memory`
 
 ### BUG-026 [P2] — Dockerfile lacks HEALTHCHECK, non-root USER, model pre-cache, and CPU-only torch

@@ -62,6 +62,9 @@ export default function App() {
   const [dialog, setDialog] = useState<{ action: 'rename' | 'delete' | 'clear' | 'delete-doc'; id: string; title: string }>()
   const [authModal, setAuthModal] = useState(false)
   const [tokenInput, setTokenInput] = useState(() => getApiToken())
+  const [hasToken, setHasToken] = useState(() => Boolean(getApiToken()))
+  const [authError, setAuthError] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
   const [dark, setDark] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const navToggle = useRef<HTMLButtonElement>(null)
@@ -102,7 +105,7 @@ export default function App() {
     if (!saveLocal(historyKey, threads)) setNotice('Browser storage is full. Older chat history may not persist.')
   }, [threads])
   useEffect(() => {
-    saveLocal(stateKey, prefs)
+    if (!saveLocal(stateKey, prefs)) setNotice('Browser storage is full. Preference changes may not persist.')
   }, [prefs])
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
@@ -177,12 +180,14 @@ export default function App() {
     }
     busy.current = true
     setPending({ thread: id, turn: turn.id })
-    try { updateTurn(id, { ...turn, reply: await api.chat(question, turn.scope, turn.topK) }) }
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort('timeout'), 60000)
+    try { updateTurn(id, { ...turn, reply: await api.chat(question, turn.scope, turn.topK, controller.signal) }) }
     catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setStatus('unauthorized'); setAuthModal(true) }
+      if (e instanceof ApiError && e.status === 401) { setStatus('unauthorized'); setAuthError('Your access token was rejected. Enter a valid passphrase.'); setAuthModal(true) }
       updateTurn(id, { ...turn, error: e instanceof Error ? e.message : 'The answer could not be generated.' })
     }
-    finally { busy.current = false; setPending(undefined) }
+    finally { clearTimeout(timeout); busy.current = false; setPending(undefined) }
   }
   function prompt(value: string) { setText(value); input.current?.focus() }
   async function copy(value: string) {
@@ -212,14 +217,32 @@ export default function App() {
     }
     setDialog(undefined)
   }
-  function saveToken() {
-    setApiToken(tokenInput)
-    setAuthModal(false)
-    refresh()
+  async function saveToken() {
+    if (authBusy) return
+    const trimmed = tokenInput.trim()
+    if (!trimmed) {
+      setAuthError('Enter your access token passphrase.')
+      return
+    }
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      await api.verifyAuth(trimmed)
+      setApiToken(trimmed)
+      setHasToken(true)
+      setAuthModal(false)
+      refresh()
+    } catch (e) {
+      setAuthError(e instanceof ApiError && e.status === 401 ? 'Invalid access token. Please try again.' : (e instanceof Error ? e.message : 'Could not verify token.'))
+    } finally {
+      setAuthBusy(false)
+    }
   }
   function clearToken() {
     clearApiToken()
     setTokenInput('')
+    setHasToken(false)
+    setAuthError('')
     setNotice('Access token cleared from this browser session.')
     refresh()
   }
@@ -284,7 +307,7 @@ export default function App() {
         </>}
         {view === 'settings' && <><h1 className="text-3xl font-extrabold tracking-tight">Settings</h1><p className="mt-2 text-muted">Preferences apply to this browser.</p>
           <section className={`${card} mt-6 space-y-5 p-5`}><div><h2 className="text-lg font-extrabold">Appearance</h2><fieldset className="mt-3 flex flex-wrap gap-2"><legend className="sr-only">Color theme</legend>{(['light', 'dark', 'system'] as const).map(theme => <label className={`${outline} capitalize ${prefs.theme === theme ? 'bg-soft! text-link' : ''}`} key={theme}><input type="radio" name="theme" value={theme} checked={prefs.theme === theme} onChange={() => setPrefs(p => ({ ...p, theme }))} className="accent-primary"/>{theme}</label>)}</fieldset></div><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={prefs.compact} onChange={e => setPrefs(p => ({ ...p, compact: e.target.checked }))}/> Compact chat spacing</label></section>
-          <section className={`${card} mt-4 space-y-4 p-5`}><h2 className="text-lg font-extrabold">API Access</h2><p className="text-muted">If the backend has <code>DOCUMIND_API_TOKEN</code> enabled, enter the passphrase here (stored only in this browser tab session).</p><div className="flex flex-wrap gap-2"><button className={outline} onClick={() => { setTokenInput(getApiToken()); setAuthModal(true) }}><KeyRound size={16}/> {getApiToken() ? 'Update access token' : 'Set access token'}</button>{getApiToken() && <button className={`${outline} text-danger`} onClick={clearToken}>Clear token</button>}</div></section>
+          <section className={`${card} mt-4 space-y-4 p-5`}><h2 className="text-lg font-extrabold">API Access</h2><p className="text-muted">If the backend has <code>DOCUMIND_API_TOKEN</code> enabled, enter the passphrase here (stored only in this browser tab session).</p><div className="flex flex-wrap gap-2"><button className={outline} onClick={() => { setTokenInput(getApiToken()); setAuthError(''); setAuthModal(true) }}><KeyRound size={16}/> {hasToken ? 'Update access token' : 'Set access token'}</button>{hasToken && <button className={`${outline} text-danger`} onClick={clearToken}>Clear token</button>}</div></section>
           <section className={`${card} mt-4 space-y-4 p-5`}><h2 className="text-lg font-extrabold">Retrieval preferences</h2><div className="max-w-sm space-y-2"><p className="font-semibold">Default search scope</p><Scope docs={docs} value={prefs.scope} set={scope => setPrefs(p => ({ ...p, scope }))} label="Default document search scope"/></div><label className="flex flex-wrap items-center gap-2 font-semibold">Top K chunks <select className={field} value={prefs.topK} onChange={e => setPrefs(p => ({ ...p, topK: Number(e.target.value) }))}>{Array.from({ length: 20 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}</select></label><p className="text-muted">Hybrid semantic and BM25 retrieval · ChromaDB · {stats?.embedding_model || 'all-MiniLM-L6-v2'} · Gemini</p></section>
           <a href="#about" className={`${outline} mt-4`}>About DocuMind AI <ArrowUpRight size={16}/></a>
         </>}
@@ -297,10 +320,11 @@ export default function App() {
       {dialog.action === 'rename' ? <label className="block space-y-2"><span className="font-semibold">Conversation title</span><input className={`${field} block w-full`} autoFocus maxLength={100} required value={dialog.title} onChange={e => setDialog({ ...dialog, title: e.target.value })}/></label> : dialog.action === 'delete-doc' ? <p className="leading-6 text-muted">This permanently deletes the PDF file and all indexed chunks from the knowledge base.</p> : <p className="leading-6 text-muted">This removes messages from this browser. Your indexed PDFs will not be affected.</p>}
       <div className="flex justify-end gap-2"><button type="button" className={outline} onClick={() => setDialog(undefined)}>Cancel</button><button className={primary} type="submit">{dialog.action === 'rename' ? 'Save title' : dialog.action === 'clear' ? 'Clear messages' : dialog.action === 'delete-doc' ? 'Delete PDF' : 'Delete chat'}</button></div>
     </form></Modal>}
-    {authModal && <Modal title="Unlock DocuMind AI" close={() => setAuthModal(false)}><form onSubmit={e => { e.preventDefault(); saveToken() }} className="space-y-4">
-      <label className="block space-y-2"><span className="font-semibold">API Access Token</span><input className={`${field} block w-full`} type="password" autoFocus autoComplete="off" value={tokenInput} onChange={e => setTokenInput(e.target.value)} placeholder="Enter demo passphrase"/></label>
+    {authModal && <Modal title="Unlock DocuMind AI" close={() => { setAuthError(''); setAuthModal(false) }}><form onSubmit={e => { e.preventDefault(); void saveToken() }} className="space-y-4">
+      <label className="block space-y-2"><span className="font-semibold">API Access Token</span><input className={`${field} block w-full`} type="password" autoFocus autoComplete="off" value={tokenInput} onChange={e => { setTokenInput(e.target.value); if (authError) setAuthError('') }} placeholder="Enter demo passphrase"/></label>
+      {authError && <p className="text-danger" role="alert">{authError}</p>}
       <p className="text-muted">Stored only in sessionStorage for this browser tab and sent in the Authorization header.</p>
-      <div className="flex justify-end gap-2"><button type="button" className={outline} onClick={() => setAuthModal(false)}>Cancel</button><button className={primary} type="submit">Unlock</button></div>
+      <div className="flex justify-end gap-2"><button type="button" className={outline} disabled={authBusy} onClick={() => { setAuthError(''); setAuthModal(false) }}>Cancel</button><button className={primary} type="submit" disabled={authBusy}>{authBusy ? 'Verifying…' : 'Unlock'}</button></div>
     </form></Modal>}
     {notice && <div role="status" className="fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-md items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2 pl-4 font-medium shadow-xl"><span>{notice}</span><IconButton icon={X} label="Dismiss notification" onClick={() => setNotice('')}/></div>}
   </div>

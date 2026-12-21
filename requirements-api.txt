@@ -1,6 +1,2 @@
-# Standalone API-layer requirements.
-# Pair with requirements.txt for full RAG + embedding dependencies:
-#   pip install -r requirements.txt -r requirements-api.txt
-fastapi>=0.135,<1
-python-multipart>=0.0.22,<1
-uvicorn>=0.34,<1
+# Backwards-compatible alias for production FastAPI + RAG dependencies.
+-r requirements.txt

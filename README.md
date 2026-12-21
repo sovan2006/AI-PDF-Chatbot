@@ -103,14 +103,14 @@ Source attribution supports verification, but generated answers can still be inc
 | Parameter | Repository default |
 |---|---|
 | Embedding model | `all-MiniLM-L6-v2` |
-| FastAPI chunk size / overlap | 500 / 50 characters (DocumentService defaults) |
-| Shared config chunk size / overlap | 1,000 / 200 characters (config.py) |
+| Shared chunk size / overlap | 1,000 / 200 characters (`config.py`, env-overridable) |
 | Default Top-K | 5 |
 | API Top-K range | 1–20 |
 | Dense / BM25 fusion weights | 0.7 / 0.3 |
 | RRF constant | 60 |
+| Relevance score threshold | `0.35` default (`DOCUMIND_SCORE_THRESHOLD`; `0.25` recommended from sweep) |
 | Vector collection | `pdf_documents` |
-| LLM | `gemini-3.1-flash-lite` |
+| LLM | `gemini-3.1-flash-lite` (`DOCUMIND_LLM_MODEL`) |
 
 Weighted RRF scores each candidate using its ranks in the two retrieval lists. For a chunk present in both lists:
 
@@ -164,9 +164,14 @@ AI-PDF-Chatbot/
 ├── documind_api.py                # FastAPI REST adapter
 ├── index_documents.py
 ├── config.py
-├── requirements.txt
-├── requirements-api.txt
-├── Dockerfile
+├── constraints.txt                # Transitive Python security floors
+├── requirements.txt               # Minimal production FastAPI + RAG deps
+├── requirements-api.txt           # Backwards-compatible alias -> requirements.txt
+├── requirements-ui.txt            # Optional legacy Streamlit UI deps
+├── requirements-dev.txt           # Dev, test, lint, and audit tools
+├── Dockerfile                     # Multi-stage non-root production image
+├── .dockerignore
+├── .gitleaksignore                # Two scoped false-positive fingerprints
 ├── netlify.toml
 ├── .env.example
 └── README.md
@@ -195,7 +200,11 @@ cd AI-PDF-Chatbot
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt -r requirements-api.txt
+python -m pip install -r requirements.txt
+# Optional legacy Streamlit UI:
+# python -m pip install -r requirements-ui.txt
+# Optional dev/test/security tools:
+# python -m pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 
@@ -247,12 +256,15 @@ All application endpoints use the `/api` prefix.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/health` | Backend liveness |
+| GET | `/api/health` | Backend liveness probe |
+| GET | `/api/ready` | Readiness check (API key presence, writable storage, readable ChromaDB SQLite, prod auth) |
+| GET | `/api/auth/verify` | Verify supplied `Authorization: Bearer` or `X-API-Key` token |
 | GET | `/api/documents` | Indexed PDF metadata and availability |
 | GET | `/api/knowledge-base/stats` | Document count, chunk count and embedding model |
-| POST | `/api/documents/upload` | Multipart PDF upload and indexing |
+| POST | `/api/documents/upload` | Multipart PDF upload and indexing (max 10 files, 25 MiB each) |
 | GET / HEAD | `/api/documents/{id}/file` | Inline PDF viewing, byte ranges and optional download |
-| POST | `/api/chat` | Generate an answer using retrieved evidence |
+| DELETE | `/api/documents/{id}` | Remove indexed vectors and original PDF file |
+| POST | `/api/chat` | Generate a single-turn answer using retrieved evidence |
 
 The upload endpoint accepts up to 10 PDFs per request, with a maximum of 25 MiB per PDF. Use `?download=true` on the file endpoint for attachment download.
 
@@ -309,26 +321,34 @@ For hosted use, put the API behind HTTPS, mount persistent storage, set the exac
 
 ### Security and Limitations
 
-- The current API has **no built-in authentication or per-user document isolation**. Protect the frontend and backend, including PDF files and API documentation, behind authentication or a private network before storing sensitive data.
-- Restrict CORS to trusted origins; it does not replace authentication.
-- Keep Gemini credentials on the server. Retrieved document context is sent to Gemini when generating answers.
-- Review logs before handling confidential information: the RAG service logs questions.
+- **Single-user demo access gate:** When `DOCUMIND_API_TOKEN` is set (mandatory in `DOCUMIND_ENV=production`, failing closed with `503`), all data endpoints require `Authorization: Bearer <token>` or `X-API-Key: <token>` validated in constant time. This is **not** multi-user authentication or per-user document isolation.
+- Restrict `DOCUMIND_ORIGINS` to exact trusted origins (never `*` in production); CORS does not replace authentication.
+- Keep `GOOGLE_API_KEY` and `DOCUMIND_API_TOKEN` on the server — never place secrets in `VITE_*` frontend variables. Retrieved document context is sent to Gemini when generating answers.
+- `RAGService` logs only an 8-character SHA-256 hash of user questions (never plaintext prompts) plus latency/source counts.
+- `RAGPromptTemplate` fences retrieved chunks in `<untrusted_document_context>` tags with separate Gemini `system_instruction` and output/citation sanitization; prompt injection cannot be guaranteed 100% eliminated by prompts alone.
 - Browser-local conversation history is not a secure multi-user backend history store.
-- Text extraction can be limited for image-only scanned PDFs; OCR is a future enhancement.
+- Password-protected and image-only/scanned PDFs fail cleanly with explicit user-facing messages; OCR is not enabled.
 
 ## Verification
 
 ```bash
-# Backend API contract tests (service doubles; no Gemini/model downloads)
-python -m unittest tests/test_documind_api.py
+# Backend API contract tests (README unittest suite; zero external keys/downloads)
+python -m unittest -v tests/test_documind_api.py
 
-# Frontend typecheck and production build
+# Full fast backend pytest suite (unit, integration, API, DB, security, smoke, regression)
+pytest -m "not live and not slow and not performance"
+
+# Real MiniLM RAG evaluation (offline cached model)
+pytest -m "rag and slow" tests/rag/test_rag_evaluation.py
+
+# Frontend unit tests (Node 22+), typecheck, and production build
 cd frontend
+node --test tests/api_helpers.test.mjs
 npm run typecheck
 npm run build
 ```
 
-The backend tests cover upload validation, duplicate detection, document access and download, question scope, citations, CORS, range headers and batch limits.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose setup, memory sizing (measured ~0.94–1.35 GB RSS with ML libraries loaded), backup/restore, and rollback instructions.
 
 ## Example Use Cases
 
