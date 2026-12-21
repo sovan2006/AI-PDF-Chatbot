@@ -2,10 +2,10 @@
 
 > **Note:** This guide prepares **Docker Compose + Netlify** deployment configurations only. No live production infrastructure has been modified.
 
-## 1. Why the Live Netlify Frontend Currently Shows 404 / API Offline
-Netlify only hosts the static React bundle built from `frontend/dist`. Because `netlify.toml` comments out the `/api/*` proxy and `VITE_API_BASE_URL` was unset during the Netlify build, browser requests hit `https://documind-ai-sovan.netlify.app/api/...` where:
-- `GET /api/documents` and `GET /api/knowledge-base/stats` return `304` cached `index.html`.
-- `POST /api/documents/upload` returns `404` HTML (static SPA fallback rejects `POST`).
+## 1. Root Cause and Current Production Evidence
+The frontend is a static Netlify build. `frontend/src/api.ts` constructs API requests as `${VITE_API_BASE_URL}/api/...`; if the variable is blank, they go to the frontend's own origin. `netlify.toml` has no API rewrite, only the SPA fallback, so those requests do not reach FastAPI. The deployment audit recorded `POST /api/documents/upload` returning a Netlify 404 and GET requests receiving the SPA fallback. The fix now requires a public HTTPS API origin for every production Vite build and validates it is an origin (not a duplicated `/api` path).
+
+During the current investigation, `documind-ai-sovan.netlify.app` failed DNS resolution from this environment (`ERR_NAME_NOT_RESOLVED` in browser navigation; `curl: (6) Could not resolve host`). Thus the previously reported HTTP 404 could not be freshly reproduced, and no live browser/API workflow could be run. The repository has Docker instructions but no configured backend host/service URL; the GitHub deployments API returned no deployments. Netlify site settings and any externally-created backend could not be inspected from this repository session. Production remains blocked until the domain resolves and an HTTPS backend is deployed/configured.
 
 ## 2. Resource & Hosting Estimates
 Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported):
@@ -37,17 +37,33 @@ Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported
    curl -fsS -H "Authorization: Bearer $DOCUMIND_API_TOKEN" http://127.0.0.1:8000/api/documents
    ```
 
-## 4. Connecting the Netlify Frontend (After Explicit Approval)
-**Recommended: Direct HTTPS `VITE_API_BASE_URL` (avoids Netlify's 26-second proxy timeout and large upload limits):**
-1. In Netlify Site Settings → Environment Variables, set:
-   ```
-   VITE_API_BASE_URL=https://your-https-api.example.com
-   ```
-2. Trigger a fresh production build/deploy (Vite bakes `VITE_*` variables at build time).
-3. Ensure backend `DOCUMIND_ORIGINS` matches `https://documind-ai-sovan.netlify.app` exactly (no trailing slash).
-4. Open the app, click **Unlock workspace** (or Settings → API Access), and enter `DOCUMIND_API_TOKEN`.
+## 4. Deploying the Backend and Connecting Netlify
+Use the existing Docker image on a host that supports a persistent volume and the assigned `$PORT`. Do not deploy the FastAPI service on Netlify's static hosting. Select a service with at least 2 GiB RAM and a persistent volume for both uploads and ChromaDB; the Dockerfile pre-caches the embedding model and runs one Uvicorn worker for ChromaDB write safety. Do not use an ephemeral filesystem for production documents.
 
-*(Alternative: uncomment `/api/*` proxy in `netlify.toml` only if all uploads & LLM replies finish in < 26 seconds.)*
+Set these backend environment variables through the hosting provider's secret/configuration UI:
+
+```text
+GOOGLE_API_KEY=<server-side Gemini key>
+DOCUMIND_ENV=production
+DOCUMIND_API_TOKEN=<long random private access token>
+DOCUMIND_ORIGINS=https://documind-ai-sovan.netlify.app
+DOCUMIND_UPLOAD_DIR=/app/uploads
+DOCUMIND_VECTORSTORE_DIR=/app/vectorstore
+```
+
+Attach persistent storage at `/app/uploads` and `/app/vectorstore`. The container starts with `uvicorn documind_api:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1`; configure the platform health check to `GET /api/health`. Verify `GET /api/ready` returns 200 before connecting the frontend. The backend must be publicly reachable over HTTPS.
+
+**Connect the Netlify frontend directly to that HTTPS backend origin** (no Netlify reverse proxy; a proxy is unsuitable for the 250 MiB batch limit and long-running indexing):
+1. In Netlify Site Settings → Environment Variables, set the production build variable:
+   ```
+   VITE_API_BASE_URL=https://<your-backend-host>
+   ```
+   Use the origin only: HTTPS scheme and host, no `/api`, path, query, credentials, or trailing path. Production builds now fail with a configuration error when this value is missing or invalid.
+2. Ensure backend `DOCUMIND_ORIGINS` exactly matches `https://documind-ai-sovan.netlify.app`.
+3. Trigger a fresh Netlify production build after the frontend domain resolves and the API is healthy. `VITE_API_BASE_URL` is build-time configuration; changing it does not update an already-published bundle.
+4. Open the app and enter the backend `DOCUMIND_API_TOKEN` when prompted.
+
+The code changes and this deployment guide do not create or start a hosting resource or trigger a production deployment. Host credentials, service URL, persistent disk, provider billing choice, and production secrets must be supplied/configured by the owner.
 
 ## 5. Backup, Restore & Rollback
 - **Backup volumes:** snapshot or `tar` both `documind-uploads` and `documind-vectorstore` consistently while the container is stopped (`docker compose stop`).

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpRight, BookOpen, ChevronDown, ChevronRight, Clock3, CloudOff, Database, FileText, History, KeyRound, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Plus, Search, Settings, Sun, Trash2, UploadCloud, X } from 'lucide-react'
-import { api, ApiError, clearApiToken, getApiToken, setApiToken, type DocumentInfo, type Stats } from './api'
+import { api, ApiError, clearApiToken, getApiToken, setApiToken, type ApiState, type DocumentInfo, type Stats } from './api'
 import { Composer, Evidence, Messages, Welcome, type Exchange, type Thread } from './Conversation'
 import { Library, Upload } from './Library'
 import { Brand, card, Fade, field, Github, IconButton, Landing, Mark, Modal, outline, primary, repo } from './ui'
@@ -14,7 +14,6 @@ const views = [
   ['settings', 'Settings', Settings],
 ] as const
 type View = typeof views[number][0]
-type ApiState = 'checking' | 'online' | 'offline' | 'unauthorized'
 type Preferences = { theme: 'light' | 'dark' | 'system'; scope: string; topK: number; compact: boolean }
 const defaults: Preferences = { theme: 'system', scope: '', topK: 5, compact: false }
 const stateKey = 'documind-preferences-v1'
@@ -85,19 +84,28 @@ export default function App() {
     nextRefresh.current = controller
     setStatus('checking')
     const timeout = window.setTimeout(() => controller.abort('timeout'), 35000)
-    void Promise.allSettled([api.documents(controller.signal), api.stats(controller.signal)]).then(([docsRes, statsRes]) => {
+    void Promise.allSettled([api.health(controller.signal), api.readiness(controller.signal), api.documents(controller.signal), api.stats(controller.signal)]).then(([healthRes, readyRes, docsRes, statsRes]) => {
       if (controller.signal.aborted && controller.signal.reason !== 'timeout') return
-      const unauth = [docsRes, statsRes].some(r => r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 401)
+      const failures = [healthRes, readyRes, docsRes, statsRes].filter(r => r.status === 'rejected')
+      const unauth = failures.some(r => r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 401)
       if (unauth) {
         setStatus('unauthorized')
+        setDocs([])
+        setStats(undefined)
         setAuthModal(true)
         return
       }
+      const configError = failures.some(r => r.status === 'rejected' && r.reason instanceof ApiError && r.reason.kind === 'configuration')
+      if (configError) { setStatus('configuration_error'); setDocs([]); setStats(undefined); return }
       if (docsRes.status === 'fulfilled') setDocs(docsRes.value)
+      else setDocs([])
       if (statsRes.status === 'fulfilled') setStats(statsRes.value)
       else setStats(undefined)
-      if (docsRes.status === 'fulfilled' || statsRes.status === 'fulfilled') setStatus('online')
-      else { setStatus('offline'); setDocs([]) }
+      if (healthRes.status === 'fulfilled' && readyRes.status === 'fulfilled' && readyRes.value.status === 'ready' && docsRes.status === 'fulfilled' && statsRes.status === 'fulfilled') setStatus('online')
+      else if (healthRes.status === 'fulfilled') setStatus('degraded')
+      else if (failures.some(r => r.status === 'rejected' && r.reason instanceof ApiError && (r.reason.status === 504 || r.reason.kind === 'timeout'))) setStatus('timeout')
+      else if (failures.some(r => r.status === 'rejected' && r.reason instanceof ApiError && [502, 503].includes(r.reason.status ?? 0))) setStatus('initializing')
+      else { setStatus('offline'); setDocs([]); setStats(undefined) }
     }).finally(() => clearTimeout(timeout))
   }, [])
   useEffect(() => { refresh(); return () => nextRefresh.current?.abort() }, [refresh])
@@ -249,8 +257,9 @@ export default function App() {
   function launch() { history.replaceState(null, '', `${location.pathname}${location.search}`); setLanding(false); go('chat') }
   if (landing) return <Landing launch={launch}/>
 
-  const statusLabel = status === 'online' ? 'KB connected' : status === 'checking' ? 'Connecting' : status === 'unauthorized' ? 'Locked' : 'API offline'
+  const statusLabel = status === 'online' ? 'API online' : status === 'checking' ? 'Checking connection' : status === 'unauthorized' ? 'Locked' : status === 'configuration_error' ? 'Configuration error' : status === 'timeout' ? 'Connection timeout' : status === 'initializing' ? 'Backend initializing' : status === 'degraded' ? 'Degraded service' : 'API offline'
   const statusDotClass = status === 'online' ? 'bg-good' : status === 'checking' ? 'bg-blue-400' : 'bg-warn'
+  const canRetry = status !== 'online' && status !== 'checking'
 
   return <div className="flex h-dvh min-h-0 w-full overflow-hidden bg-canvas text-ink">
     {mobileNav && <button tabIndex={-1} className="fixed inset-0 z-30 bg-slate-950/45 md:hidden" aria-label="Dismiss navigation" onClick={() => setMobileNav(false)}/>}
@@ -269,8 +278,8 @@ export default function App() {
         <div className={`mt-6 border-t border-line pt-5 ${sidebar ? '' : 'md:hidden'}`}><div className="mb-1 flex items-center gap-2 px-3 text-xs font-semibold tracking-[.105em] text-muted">RECENT CHATS</div>{ordered.slice(0, 4).map(t => <button key={t.id} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-muted hover:bg-soft hover:text-link" onClick={() => reopen(t)} title={t.title}><MessageSquare size={15} className="shrink-0"/><span className="truncate">{t.title}</span></button>)}{!ordered.length && <p className="px-3 py-2 leading-5 text-muted">No conversations yet</p>}</div>
       </div>
       <div className={`space-y-2 px-3 pt-2 pb-3 ${sidebar ? '' : 'md:px-2.5'}`}>
-        <button onClick={status === 'offline' || status === 'unauthorized' ? retryOrUnlock : () => go('library')} title={status === 'offline' ? 'Retry API connection' : status === 'unauthorized' ? 'Unlock workspace' : 'Open knowledge base'} aria-label={status === 'offline' ? 'Retry API connection' : status === 'unauthorized' ? 'Unlock workspace' : 'Open knowledge base'} className={`${card} flex min-h-11 w-full items-center gap-2.5 p-2.5 text-left hover:bg-soft ${sidebar ? '' : 'md:justify-center md:p-0'}`}>
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-link">{status === 'offline' ? <CloudOff size={16}/> : status === 'unauthorized' ? <KeyRound size={16}/> : <Database size={16}/>}</span><span className={`min-w-0 flex-1 ${sidebar ? '' : 'md:hidden'}`}><span className="block truncate font-semibold">Knowledge Base</span><span className="mt-0.5 flex items-center gap-1.5 text-muted"><span className={`size-1.5 rounded-full ${statusDotClass}`}/>{status === 'offline' ? 'API offline' : status === 'unauthorized' ? 'Token required' : status === 'checking' ? 'Connecting…' : `${stats?.documents ?? docs.length} indexed PDFs`}</span></span>
+        <button onClick={canRetry ? retryOrUnlock : () => go('library')} title={canRetry ? (status === 'unauthorized' ? 'Unlock workspace' : 'Retry API connection') : 'Open knowledge base'} aria-label={canRetry ? (status === 'unauthorized' ? 'Unlock workspace' : 'Retry API connection') : 'Open knowledge base'} className={`${card} flex min-h-11 w-full items-center gap-2.5 p-2.5 text-left hover:bg-soft ${sidebar ? '' : 'md:justify-center md:p-0'}`}>
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-link">{status === 'offline' || status === 'timeout' || status === 'initializing' ? <CloudOff size={16}/> : status === 'unauthorized' ? <KeyRound size={16}/> : <Database size={16}/>}</span><span className={`min-w-0 flex-1 ${sidebar ? '' : 'md:hidden'}`}><span className="block truncate font-semibold">Knowledge Base</span><span className="mt-0.5 flex items-center gap-1.5 text-muted"><span className={`size-1.5 rounded-full ${statusDotClass}`}/>{status === 'checking' ? 'Checking connection…' : status === 'online' ? `${stats?.documents ?? docs.length} indexed PDFs` : status === 'unauthorized' ? 'Token required' : status === 'configuration_error' ? 'API not configured' : status === 'degraded' ? 'Service degraded' : status === 'initializing' ? 'Backend initializing' : status === 'timeout' ? 'Connection timed out' : 'API offline'}</span></span>
         </button>
         <div className="flex items-center justify-between gap-1 border-t border-line pt-2">
           <button className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-muted hover:bg-soft hover:text-link ${sidebar ? '' : 'md:w-full md:justify-center'}`} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={theme}>{dark ? <Sun size={17}/> : <Moon size={17}/>}<span className={sidebar ? '' : 'md:hidden'}>{dark ? 'Light mode' : 'Dark mode'}</span></button>
@@ -286,7 +295,7 @@ export default function App() {
           <span className="min-w-0 truncate font-display text-base font-extrabold" title={view === 'chat' ? thread?.title || 'New Chat' : views.find(v => v[0] === view)?.[1]}>{view === 'chat' ? thread?.title || 'New Chat' : views.find(v => v[0] === view)?.[1]}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <button onClick={status === 'offline' || status === 'unauthorized' ? retryOrUnlock : () => go('library')} title={status === 'offline' ? 'Retry API connection' : status === 'unauthorized' ? 'Unlock workspace' : 'Open knowledge base'} className="hidden min-h-11 items-center gap-1.5 rounded-xl px-2 font-medium whitespace-nowrap text-muted hover:bg-soft min-[1320px]:inline-flex"><span className={`size-2 rounded-full ${statusDotClass}`}/>{statusLabel}</button>
+          <button onClick={canRetry ? retryOrUnlock : () => go('library')} title={canRetry ? (status === 'unauthorized' ? 'Unlock workspace' : 'Retry API connection') : 'Open knowledge base'} className="hidden min-h-11 items-center gap-1.5 rounded-xl px-2 font-medium whitespace-nowrap text-muted hover:bg-soft min-[1320px]:inline-flex"><span className={`size-2 rounded-full ${statusDotClass}`}/>{statusLabel}</button>
           <div className="hidden w-[150px] sm:block">{view === 'chat' && <Scope docs={docs} value={scope} set={setScope}/>}</div>
           <IconButton className="md:hidden" icon={dark ? Sun : Moon} label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={theme}/>
           {view === 'chat' && <button ref={evidenceToggle} aria-label={evidence ? 'Hide source evidence' : 'Show source evidence'} title={evidence ? 'Hide source evidence' : 'Show source evidence'} aria-expanded={evidence} aria-controls="source-panel" onClick={() => { setReader(undefined); setEvidence(!evidence) }} className={`grid size-11 shrink-0 place-items-center rounded-xl border transition-colors ${evidence ? 'border-blue-200/70 bg-soft text-link' : 'border-line text-muted hover:bg-soft'}`}><PanelRight size={18}/></button>}

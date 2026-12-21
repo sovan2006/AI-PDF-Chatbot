@@ -3,16 +3,51 @@ export type Stats = { documents: number; chunks: number; embedding_model: string
 export type Source = { rank: number; file: string; page: number | null; chunk_index: number | null; document_id?: string; similarity_score?: number; hybrid_score?: number }
 export type Answer = { answer: string; sources: Source[] }
 export type UploadResult = { filename: string; status: 'indexed' | 'duplicate' | 'failed'; pages?: number; chunks?: number; embeddings?: number; message?: string; warning?: string }
+export type Readiness = { status: 'ready' | 'degraded'; checks: Record<string, boolean> }
+export type ApiState = 'checking' | 'online' | 'offline' | 'unauthorized' | 'initializing' | 'degraded' | 'timeout' | 'configuration_error'
 
 const tokenKey = 'documind-api-token-v1'
-const base = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+const production = Boolean(import.meta.env?.PROD)
+const rawBase = import.meta.env?.VITE_API_BASE_URL?.trim() || ''
+
+export function normalizeApiBase(value: string, isProduction = false): string {
+  const configured = value.trim()
+  if (!configured) return ''
+
+  let url: URL
+  try {
+    url = new URL(configured)
+  } catch {
+    throw new Error('VITE_API_BASE_URL must be an absolute backend URL, such as https://api.example.com.')
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+    throw new Error('VITE_API_BASE_URL must be an HTTP(S) origin only, without credentials, a path, query, or fragment.')
+  }
+  if (isProduction && (url.protocol !== 'https:' || /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(url.hostname))) {
+    throw new Error('Production VITE_API_BASE_URL must use a public HTTPS backend origin.')
+  }
+  return url.origin
+}
+
+let base = ''
+let configurationError = ''
+try {
+  base = normalizeApiBase(rawBase, production)
+  if (production && !base) {
+    configurationError = 'Production API is not configured. Set VITE_API_BASE_URL to the public HTTPS FastAPI origin in Netlify, then rebuild.'
+  }
+} catch (error) {
+  configurationError = error instanceof Error ? error.message : 'VITE_API_BASE_URL is invalid.'
+}
 
 export class ApiError extends Error {
   status?: number
-  constructor(message: string, status?: number) {
+  kind: 'http' | 'network' | 'timeout' | 'configuration' | 'cancelled'
+  constructor(message: string, status?: number, kind: ApiError['kind'] = 'http') {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.kind = kind
   }
 }
 
@@ -54,39 +89,108 @@ export function authHeaders(): Record<string, string> {
 export function statusMessage(status: number, detail?: string): string {
   if (detail) return detail
   if (status === 401) return 'Access token required. Unlock the workspace with your passphrase.'
-  if (status === 404) return 'API endpoint not found (HTTP 404). Verify VITE_API_BASE_URL or the /api proxy.'
+  if (status === 404) return 'API endpoint not found (HTTP 404). Verify VITE_API_BASE_URL and the backend route.'
   if (status === 413) return 'Upload rejected (HTTP 413): file exceeds server payload limit.'
   if (status === 429) return 'Too many requests (HTTP 429). Wait a moment and try again.'
-  if (status === 502 || status === 504) return `Backend gateway error (HTTP ${status}). The API may be restarting or timed out.`
+  if (status === 403) return 'This account is not permitted to access the requested resource.'
+  if (status === 502 || status === 503 || status === 504) return `Backend unavailable (HTTP ${status}). The API may be starting, restarting, or timed out.`
+  if (status === 500) return 'The document service encountered an internal error. Try again shortly.'
+  if (status === 400 || status === 422) return 'The request was not accepted. Check the submitted information and try again.'
   return `The document service returned an error (HTTP ${status}). Check your API connection and try again.`
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
+async function fetchOnce(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const parentSignal = init.signal
+  let didTimeout = false
+  const onParentAbort = () => controller.abort(parentSignal?.reason)
+  if (parentSignal?.aborted) onParentAbort()
+  else parentSignal?.addEventListener('abort', onParentAbort, { once: true })
+  const timer = setTimeout(() => {
+    didTimeout = true
+    controller.abort()
+  }, timeoutMs)
   try {
-    const mergedHeaders = { ...authHeaders(), ...(init?.headers as Record<string, string> | undefined) }
-    response = await fetch(`${base}/api${path}`, { ...init, headers: mergedHeaders })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError('The request timed out or was cancelled. Check your API connection and try again.')
+    return await fetch(url, { ...init, signal: controller.signal })
+  } catch {
+    if (parentSignal?.aborted) {
+      const timedOut = parentSignal.reason === 'timeout'
+      throw new ApiError(
+        timedOut ? 'The request timed out. Check your API connection and try again.' : 'The request was cancelled.',
+        undefined,
+        timedOut ? 'timeout' : 'cancelled',
+      )
     }
-    throw new ApiError('Cannot reach the document service. Check your API connection and try again.')
+    if (didTimeout) throw new ApiError('The request timed out. Check your API connection and try again.', undefined, 'timeout')
+    throw new ApiError('Cannot reach the document service. Check the backend URL, DNS, and CORS configuration.', undefined, 'network')
+  } finally {
+    clearTimeout(timer)
+    parentSignal?.removeEventListener('abort', onParentAbort)
   }
+}
+
+async function fetchApi(path: string, init: RequestInit = {}): Promise<Response> {
+  if (configurationError) throw new ApiError(configurationError, undefined, 'configuration')
+  const method = (init.method || 'GET').toUpperCase()
+  const retrySafe = method === 'GET'
+  const timeoutMs = method === 'POST' ? (path === '/chat' ? 60000 : 300000) : 15000
+  const maxRetries = retrySafe ? 2 : 0
+  const url = `${base}/api${path}`
+  const headers = new Headers(authHeaders())
+  new Headers(init.headers).forEach((value, key) => headers.set(key, value))
+
+  for (let attempt = 0; ; attempt++) {
+    let response: Response
+    try {
+      response = await fetchOnce(url, { ...init, headers }, timeoutMs)
+    } catch (error) {
+      if (retrySafe && attempt < maxRetries && error instanceof ApiError && ['network', 'timeout'].includes(error.kind)) {
+        await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt))
+        continue
+      }
+      throw error
+    }
+    const transientStatus = response.status === 502 || response.status === 504 || (response.status === 503 && path !== '/ready')
+    if (retrySafe && attempt < maxRetries && transientStatus) {
+      await response.body?.cancel()
+      await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt))
+      continue
+    }
+    return response
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetchApi(path, init)
   const contentType = response.headers.get('content-type') || ''
-  const isJson = contentType.includes('application/json')
+  const isJson = contentType.includes('json')
   const data = isJson ? await response.json().catch(() => null) : null
   if (!response.ok) {
     const detail = typeof data?.detail === 'string' ? data.detail : undefined
     throw new ApiError(statusMessage(response.status, detail), response.status)
   }
   if (!isJson || data === null) {
-    throw new ApiError('API returned non-JSON content (possible SPA fallback misconfiguration). Check VITE_API_BASE_URL or /api proxy.', response.status)
+    throw new ApiError('API returned non-JSON content (possible SPA fallback misconfiguration). Check VITE_API_BASE_URL and backend routing.', response.status)
   }
   return data as T
 }
 
+async function readiness(signal?: AbortSignal): Promise<Readiness> {
+  const response = await fetchApi('/ready', { signal })
+  const contentType = response.headers.get('content-type') || ''
+  const data = contentType.includes('json') ? await response.json().catch(() => null) : null
+  if ((!response.ok && response.status !== 503) || !data || !['ready', 'degraded'].includes(data.status)) {
+    const detail = typeof data?.detail === 'string' ? data.detail : undefined
+    throw new ApiError(statusMessage(response.status, detail), response.status)
+  }
+  return data as Readiness
+}
+
 export const api = {
   base,
+  configurationError,
+  health: (signal?: AbortSignal) => request<{ status: string }>('/health', { signal }),
+  readiness,
   documents: (signal?: AbortSignal) => request<DocumentInfo[]>('/documents', { signal }),
   stats: (signal?: AbortSignal) => request<Stats>('/knowledge-base/stats', { signal }),
   verifyAuth: (token?: string, signal?: AbortSignal) => {
@@ -106,15 +210,10 @@ export const api = {
   },
   pdf: (id: string, download = false) => `${base}/api/documents/${encodeURIComponent(id)}/file${download ? '?download=true' : ''}`,
   downloadPdf: async (id: string, filename: string) => {
-    let res: Response
-    try {
-      res = await fetch(`${base}/api/documents/${encodeURIComponent(id)}/file?download=true`, { headers: authHeaders() })
-    } catch {
-      throw new ApiError('Cannot reach the document service. Check your API connection and try again.')
-    }
+    const res = await fetchApi(`/documents/${encodeURIComponent(id)}/file?download=true`)
     if (!res.ok) {
       const contentType = res.headers.get('content-type') || ''
-      const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null
+      const data = contentType.includes('json') ? await res.json().catch(() => null) : null
       const detail = typeof data?.detail === 'string' ? data.detail : undefined
       throw new ApiError(statusMessage(res.status, detail), res.status)
     }

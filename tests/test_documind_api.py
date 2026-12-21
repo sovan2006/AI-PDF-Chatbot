@@ -23,9 +23,13 @@ class AdapterContract(unittest.TestCase):
         self.rows = []
         self.key = api.document_id(str(self.path))
         collection = SimpleNamespace(get=lambda **_: {"metadatas": self.rows}, count=lambda: len(self.rows))
+        vector_store = SimpleNamespace(
+            collection=collection,
+            delete_by_source=Mock(side_effect=self.delete_source),
+        )
         self.documents = SimpleNamespace(upload_directory=self.root,
                                          embedding_manager=SimpleNamespace(model_name="all-MiniLM-L6-v2"),
-                                         vector_store=SimpleNamespace(collection=collection),
+                                         vector_store=vector_store,
                                          _is_file_indexed=lambda digest: any(row.get("file_hash") == digest for row in self.rows),
                                          process_uploaded_file=Mock(side_effect=self.process))
         self.rag = SimpleNamespace(ask_question=Mock(return_value={"answer": "Finding [Source 1].", "sources": [
@@ -40,11 +44,20 @@ class AdapterContract(unittest.TestCase):
         self.rows.append({"source": str(path), "file_hash": hashlib.sha256(file.getvalue()).hexdigest(), "total_pages": 1})
         return {"status": "indexed", "filename": file.name, "pages": 1, "chunks": 1, "embeddings": 1}
 
+    def delete_source(self, source):
+        matching = [row for row in self.rows if row["source"] == source]
+        self.rows[:] = [row for row in self.rows if row["source"] != source]
+        return len(matching)
+
     def upload(self, name="research.pdf", data=PDF):
         return self.client.post("/api/documents/upload", files=[("files", (name, data, "application/pdf"))])
 
     def test_upload_duplicate_invalid_and_stats(self):
-        self.assertEqual(self.client.get("/api/health").json()["status"], "online")
+        health = self.client.get("/api/health")
+        self.assertEqual(health.json()["status"], "online")
+        self.assertRegex(health.headers["x-request-id"], r"^[0-9a-f]{32}$")
+        self.assertEqual(self.client.get("/api/auth/verify").json(), {"authenticated": True, "auth_enabled": False})
+        self.assertEqual(self.client.get("/api/ready").status_code, 503)
         self.assertEqual(self.client.get("/api/knowledge-base/stats").json()["chunks"], 0)
         batch = self.client.post("/api/documents/upload", files=[
             ("files", ("../research.pdf", PDF, "application/pdf")),
@@ -64,11 +77,21 @@ class AdapterContract(unittest.TestCase):
         self.upload()
         endpoint = f"/api/documents/{self.key}/file"
         self.assertEqual(self.client.get(endpoint).content, PDF)
+        self.assertEqual(self.client.head(endpoint).status_code, 200)
         self.assertIn("attachment", self.client.get(endpoint + "?download=true").headers["content-disposition"])
         self.assertEqual(self.client.get(endpoint, headers={"Range": "bytes=0-3"}).content, b"%PDF")
         self.path.write_bytes(b"wrong bytes")
         self.assertEqual(self.client.get(endpoint).status_code, 404)
         self.assertEqual(self.client.get("/api/documents/not-a-document/file").status_code, 404)
+
+    def test_document_deletion_removes_file_and_indexed_metadata(self):
+        self.upload()
+        response = self.client.delete(f"/api/documents/{self.key}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["chunks_removed"], 1)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.client.get("/api/documents").json(), [])
+        self.assertEqual(self.client.get(f"/api/documents/{self.key}/file").status_code, 404)
 
     def test_chat_scope_and_citations(self):
         self.assertEqual(self.client.post("/api/chat", json={"question": "What is the finding?"}).status_code, 409)
