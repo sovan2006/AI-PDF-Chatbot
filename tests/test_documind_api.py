@@ -97,6 +97,20 @@ class AdapterContract(unittest.TestCase):
         self.assertEqual(preflight.status_code, 200)
         self.assertEqual(preflight.headers.get("access-control-allow-origin"), "http://localhost:5173")
 
+        netlify_preflight = self.client.options(
+            "/api/documents",
+            headers={
+                "Origin": "https://documind-ai-sovan.netlify.app",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "Authorization",
+            },
+        )
+        self.assertEqual(netlify_preflight.status_code, 200)
+        self.assertEqual(
+            netlify_preflight.headers.get("access-control-allow-origin"),
+            "https://documind-ai-sovan.netlify.app",
+        )
+
         self.upload()
         response = self.client.get(
             f"/api/documents/{self.key}/file",

@@ -39,7 +39,8 @@ _chat_semaphore = BoundedSemaphore(max(1, int(os.getenv("DOCUMIND_MAX_CONCURRENT
 ENV_MODE = os.getenv("DOCUMIND_ENV", "development").strip().lower()
 DEFAULT_ORIGINS = (
     "http://localhost:8443,http://localhost:5173,"
-    "http://127.0.0.1:8443,http://127.0.0.1:5173"
+    "http://127.0.0.1:8443,http://127.0.0.1:5173,"
+    "https://documind-ai-sovan.netlify.app"
 )
 allowed_origins = [
     origin.strip()

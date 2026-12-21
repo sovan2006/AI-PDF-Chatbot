@@ -16,7 +16,43 @@ Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported
 | **Persistent Disk** | 5 GB | **10–20 GB** | Stores `/app/uploads` (PDFs) and `/app/vectorstore` (ChromaDB SQLite + HNSW). |
 | **Typical Cost** | ~\$5–\$10/mo | ~\$15–\$25/mo | Small Docker VPS (e.g., Hetzner/DO/Fly/Railway 2 GB RAM + volume) + Gemini pay-as-you-go API. |
 
-## 3. Local / VPS Deployment via Docker Compose
+## 3. Railway Backend Deployment
+
+The repository includes `railway.toml` and the existing production `Dockerfile`. Railway should build the Docker image, run the FastAPI service with one Uvicorn worker, and use `/api/health` for health checks.
+
+1. In Railway, create a project and deploy this repository.
+2. Set these variables in the Railway service:
+   ```text
+   DOCUMIND_ENV=production
+   GOOGLE_API_KEY=<Gemini API key>
+   DOCUMIND_API_TOKEN=<32+ byte random token>
+   DOCUMIND_ORIGINS=https://documind-ai-sovan.netlify.app
+   DOCUMIND_UPLOAD_DIR=/app/uploads
+   DOCUMIND_VECTORSTORE_DIR=/app/vectorstore
+   HF_HUB_OFFLINE=1
+   TRANSFORMERS_OFFLINE=1
+   DOCUMIND_CHUNK_SIZE=1000
+   DOCUMIND_CHUNK_OVERLAP=200
+   DOCUMIND_SCORE_THRESHOLD=0.35
+   DOCUMIND_LLM_MODEL=gemini-3.1-flash-lite
+   DOCUMIND_LLM_TIMEOUT_S=30
+   DOCUMIND_LLM_MAX_RETRIES=2
+   DOCUMIND_BLOCK_PDF_JS=false
+   ```
+3. Add one Railway Volume mounted at `/app/uploads` and one at `/app/vectorstore`. Do not configure the mounts under Docker Compose paths; Railway volumes are managed in the Railway service settings.
+4. Add a public HTTPS domain in Railway. The backend base URL must have no trailing slash and no `/api` suffix.
+5. Redeploy after variables and volumes are configured.
+6. Verify:
+   ```bash
+   curl -fsS https://<railway-domain>/api/health
+   curl -fsS https://<railway-domain>/api/ready
+   curl -fsS -H "Authorization: Bearer <API token>" \
+     https://<railway-domain>/api/documents
+   ```
+
+The `/api/ready` endpoint returns `503` until the Gemini key, access token, upload directory and vector store are all ready. `/api/health` is intentionally lightweight and must respond even before document dependencies are loaded.
+
+## 4. Local / VPS Deployment via Docker Compose
 1. Copy `.env.example` to `.env` and populate:
    - `GOOGLE_API_KEY=<real Gemini key>`
    - `DOCUMIND_ENV=production`
@@ -37,11 +73,11 @@ Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported
    curl -fsS -H "Authorization: Bearer $DOCUMIND_API_TOKEN" http://127.0.0.1:8000/api/documents
    ```
 
-## 4. Connecting the Netlify Frontend (After Explicit Approval)
+## 5. Connecting the Netlify Frontend
 **Recommended: Direct HTTPS `VITE_API_BASE_URL` (avoids Netlify's 26-second proxy timeout and large upload limits):**
 1. In Netlify Site Settings → Environment Variables, set:
    ```
-   VITE_API_BASE_URL=https://your-https-api.example.com
+   VITE_API_BASE_URL=https://<railway-domain>
    ```
 2. Trigger a fresh production build/deploy (Vite bakes `VITE_*` variables at build time).
 3. Ensure backend `DOCUMIND_ORIGINS` matches `https://documind-ai-sovan.netlify.app` exactly (no trailing slash).
@@ -49,12 +85,12 @@ Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported
 
 *(Alternative: uncomment `/api/*` proxy in `netlify.toml` only if all uploads & LLM replies finish in < 26 seconds.)*
 
-## 5. Backup, Restore & Rollback
+## 6. Backup, Restore & Rollback
 - **Backup volumes:** snapshot or `tar` both `documind-uploads` and `documind-vectorstore` consistently while the container is stopped (`docker compose stop`).
 - **Code rollback:** revert Git branch/image tag and run `docker compose up -d --no-build` against the previous image digest.
 - **Frontend rollback:** restore the previous Netlify deploy permalink from the Netlify Deploys tab.
 
-## 6. Post-Deploy Smoke Test Checklist
+## 7. Post-Deploy Smoke Test Checklist
 - [ ] `GET /api/health` returns `200 {"status":"online"}`
 - [ ] `GET /api/ready` returns `200 {"status":"ready"}`
 - [ ] `GET /api/documents` without token returns `401`
@@ -64,7 +100,7 @@ Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported
 - [ ] Delete the sample PDF (`DELETE /api/documents/{id}`) → removed from list & reader
 - [ ] Confirm browser console has zero 404/CORS errors
 
-## 7. Container Build & Known Upstream Security Blockers
+## 8. Container Build & Known Upstream Security Blockers
 Measured from CI run `50850602079` (`fix/end-to-end-production-readiness`, commit `dfe8e9f`):
 - **Multi-stage Docker image (`documind-api:ci`):** `635,276,528` bytes (`635 MB` compressed / `2.81 GB` unpacked), non-root `appuser`, read-only source ownership, pre-cached `all-MiniLM-L6-v2` (offline mode at runtime), cold first authenticated load `3.81 s`, CycloneDX 1.6 SBOM (`282` components).
 - **Split dependencies:** `Dockerfile` installs `constraints.txt` + `requirements.txt` only (CPU-only `torch==2.13.0`). `streamlit`, `GitPython`, `pillow`, and `langgraph-sdk` are excluded from the FastAPI image.
