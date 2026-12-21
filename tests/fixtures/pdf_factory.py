@@ -279,7 +279,7 @@ CORPUS_PAGES: dict[str, list[dict]] = {
                 "ERR_CHROMA_4091: Vector collection batch limit exceeded.\n"
                 "ERR_GEMINI_5032: Upstream LLM service unavailable or missing API key.\n"
                 "ERR_UPLOAD_4220: Batch exceeds 10 PDF files.\n"
-                "Service token label: SVC-RAG-HYBRID-2026."
+                "Service identifier: SVC-RAG-HYBRID-2026."
             ),
         },
     ],
