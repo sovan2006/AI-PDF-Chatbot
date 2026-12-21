@@ -302,8 +302,8 @@ flowchart LR
 - Build command: `npm run build`
 - Publish directory: `dist`
 - Node version: 22
-- Set `VITE_API_BASE_URL` to the hosted backend origin, or configure the optional same-origin API proxy in `netlify.toml`.
-- Redeploy after changing build-time frontend environment variables.
+- Set production `VITE_API_BASE_URL` to the public HTTPS FastAPI origin only (no `/api` path); production builds fail when it is missing or invalid.
+- Redeploy after changing build-time frontend environment variables. Netlify serves the SPA fallback only; API requests use direct HTTPS.
 
 ### Backend — Docker
 
@@ -345,7 +345,7 @@ pytest -m "rag and slow" tests/rag/test_rag_evaluation.py
 cd frontend
 node --test tests/api_helpers.test.mjs
 npm run typecheck
-npm run build
+VITE_API_BASE_URL=https://api-placeholder.invalid npm run build
 ```
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose setup, memory sizing (measured ~0.94–1.35 GB RSS with ML libraries loaded), backup/restore, and rollback instructions.

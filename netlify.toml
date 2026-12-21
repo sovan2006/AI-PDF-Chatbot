@@ -6,13 +6,9 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# Optional same-origin API proxy: uncomment and replace with your hosted FastAPI URL.
-# [[redirects]]
-#   from = "/api/*"
-#   to = "https://your-api-host.example.com/api/:splat"
-#   status = 200
-#   force = true
-
+# Production API requests use the HTTPS origin baked into VITE_API_BASE_URL.
+# Do not add a catch-all /api rewrite here; Netlify's SPA fallback is only for
+# frontend routes. Vite rejects production builds when the API origin is unset.
 [[redirects]]
   from = "/*"
   to = "/index.html"

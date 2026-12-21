@@ -9,12 +9,14 @@ globalThis.sessionStorage = {
 }
 
 const {
+  api,
   ApiError,
   authHeaders,
   clearApiToken,
   getApiToken,
   isInvalidClientFilename,
   isSafeExternalUrl,
+  normalizeApiBase,
   setApiToken,
   statusMessage,
 } = await import('../src/api.ts')
@@ -37,11 +39,76 @@ describe('frontend api helpers', () => {
     assert.match(statusMessage(404), /VITE_API_BASE_URL/)
     assert.match(statusMessage(413), /payload limit/)
     assert.match(statusMessage(429), /Too many requests/)
-    assert.match(statusMessage(502), /gateway error/)
+    assert.match(statusMessage(502), /Backend unavailable/)
+    assert.match(statusMessage(503), /Backend unavailable/)
+    assert.match(statusMessage(504), /Backend unavailable/)
+    assert.match(statusMessage(403), /not permitted/)
+    assert.match(statusMessage(400), /not accepted/)
+    assert.match(statusMessage(422), /not accepted/)
+    assert.match(statusMessage(500), /internal error/)
     assert.equal(statusMessage(400, 'Custom backend message'), 'Custom backend message')
     const err = new ApiError('boom', 503)
     assert.equal(err.status, 503)
     assert.equal(err.name, 'ApiError')
+  })
+
+  it('accepts only backend origins and requires HTTPS for production', () => {
+    assert.equal(normalizeApiBase('https://api.example.com/'), 'https://api.example.com')
+    assert.equal(normalizeApiBase(''), '')
+    assert.throws(() => normalizeApiBase('https://api.example.com/api'), /origin only/)
+    assert.throws(() => normalizeApiBase('http://api.example.com', true), /public HTTPS/)
+    assert.throws(() => normalizeApiBase('https://user:pass@api.example.com'), /origin only/)
+  })
+
+  it('uses the health endpoint and retries transient safe GET requests', async () => {
+    const previousFetch = globalThis.fetch
+    const requests = []
+    globalThis.fetch = async (url, init) => {
+      requests.push({ url, method: init.method })
+      return requests.length === 1
+        ? Response.json({ detail: 'starting' }, { status: 503 })
+        : Response.json({ status: 'online' })
+    }
+    try {
+      assert.deepEqual(await api.health(), { status: 'online' })
+      assert.deepEqual(requests, [
+        { url: '/api/health', method: undefined },
+        { url: '/api/health', method: undefined },
+      ])
+    } finally {
+      globalThis.fetch = previousFetch
+    }
+  })
+
+  it('treats a 503 readiness response as a degraded service, not a transport failure', async () => {
+    const previousFetch = globalThis.fetch
+    globalThis.fetch = async () => Response.json(
+      { status: 'degraded', checks: { llm_key_configured: false } },
+      { status: 503 },
+    )
+    try {
+      assert.deepEqual(await api.readiness(), {
+        status: 'degraded',
+        checks: { llm_key_configured: false },
+      })
+    } finally {
+      globalThis.fetch = previousFetch
+    }
+  })
+
+  it('does not retry non-idempotent chat requests', async () => {
+    const previousFetch = globalThis.fetch
+    let attempts = 0
+    globalThis.fetch = async () => {
+      attempts++
+      return Response.json({ detail: 'service unavailable' }, { status: 503 })
+    }
+    try {
+      await assert.rejects(api.chat('question', '', 5), error => error instanceof ApiError && error.status === 503)
+      assert.equal(attempts, 1)
+    } finally {
+      globalThis.fetch = previousFetch
+    }
   })
 
   it('validates external markdown URLs strictly', () => {

@@ -1,6 +1,7 @@
 """FastAPI adapter placed alongside the existing Streamlit app."""
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -12,6 +13,7 @@ from functools import cached_property
 from pathlib import Path
 from threading import BoundedSemaphore, Lock, RLock
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -33,20 +35,22 @@ MAX_PDF = 25 * 1024 * 1024
 MAX_FILES = 10
 
 log = logging.getLogger(__name__)
+log.setLevel(logging.INFO)
 store_lock = RLock()
 _chat_semaphore = BoundedSemaphore(max(1, int(os.getenv("DOCUMIND_MAX_CONCURRENT_CHAT", "8"))))
 
 ENV_MODE = os.getenv("DOCUMIND_ENV", "development").strip().lower()
+configured_origins = os.getenv("DOCUMIND_ORIGINS", "").strip()
 DEFAULT_ORIGINS = (
     "http://localhost:8443,http://localhost:5173,"
     "http://127.0.0.1:8443,http://127.0.0.1:5173"
 )
 allowed_origins = [
     origin.strip()
-    for origin in os.getenv("DOCUMIND_ORIGINS", DEFAULT_ORIGINS).split(",")
+    for origin in (configured_origins or DEFAULT_ORIGINS).split(",")
     if origin.strip() and origin.strip() != "*"
 ]
-if ENV_MODE == "production" and not allowed_origins:
+if ENV_MODE == "production" and (not configured_origins or not allowed_origins):
     raise RuntimeError("DOCUMIND_ORIGINS must define explicit trusted origins in production.")
 
 
@@ -136,7 +140,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_methods=["GET", "HEAD", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Range", "Authorization", "X-API-Key"],
-    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length", "Content-Disposition", "Retry-After"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length", "Content-Disposition", "Retry-After", "X-Request-ID"],
     allow_credentials=False,
 )
 
@@ -144,6 +148,9 @@ app.add_middleware(
 @app.middleware("http")
 async def security_and_rate_limit(request: Request, call_next):
     path = request.url.path
+    request_id = uuid4().hex
+    request.state.request_id = request_id
+    started = time.monotonic()
     if request.method != "OPTIONS" and path.startswith("/api/") and path != "/api/health":
         ip = request.client.host if request.client else "unknown"
         general_limit = int(os.getenv("DOCUMIND_RATE_LIMIT_PER_MIN", "120"))
@@ -156,18 +163,42 @@ async def security_and_rate_limit(request: Request, call_next):
             resp = JSONResponse(
                 {"detail": "Too many requests. Please slow down and try again."},
                 status_code=429,
-                headers={"Retry-After": str(retry)},
+                headers={"Retry-After": str(retry), "X-Request-ID": request_id},
             )
+            log.info(json.dumps({
+                "request_id": request_id,
+                "method": request.method,
+                "path": path,
+                "status_code": 429,
+                "duration_ms": round((time.monotonic() - started) * 1000, 2),
+            }))
             return _security_headers(resp)
     response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    log.info(json.dumps({
+        "request_id": request_id,
+        "method": request.method,
+        "path": path,
+        "status_code": response.status_code,
+        "duration_ms": round((time.monotonic() - started) * 1000, 2),
+    }))
     return _security_headers(response)
 
 
 @app.exception_handler(Exception)
 async def unexpected_error(_request, error):
-    log.error("DocuMind operation failed (%s)", type(error).__name__)
+    request_id = getattr(_request.state, "request_id", "unknown")
+    log.error(json.dumps({
+        "event": "request_failed",
+        "request_id": request_id,
+        "error_type": type(error).__name__,
+    }))
     return _security_headers(
-        JSONResponse({"detail": "The document service could not complete this request."}, status_code=500)
+        JSONResponse(
+            {"detail": "The document service could not complete this request."},
+            status_code=500,
+            headers={"X-Request-ID": request_id},
+        )
     )
 
 
@@ -492,8 +523,8 @@ class ChatRequest(BaseModel):
 
 
 @app.post("/api/chat", dependencies=[Depends(require_access)])
-def chat(request: ChatRequest):
-    if not request.question.strip():
+def chat(payload: ChatRequest, request: Request):
+    if not payload.question.strip():
         raise HTTPException(422, "Enter a question first.")
 
     # Hold store_lock ONLY to snapshot metadata; NEVER hold it during slow external LLM calls!
@@ -501,8 +532,8 @@ def chat(request: ChatRequest):
         rows = indexed()
         if not rows:
             raise HTTPException(409, "Upload and index a PDF before asking a question.")
-        row = rows.get(request.document_id) if request.document_id else None
-        if request.document_id and not row:
+        row = rows.get(payload.document_id) if payload.document_id else None
+        if payload.document_id and not row:
             raise HTTPException(404, "The selected document is no longer indexed.")
         source_filter = row["source"] if row else None
         rag_service = services.rag
@@ -511,13 +542,17 @@ def chat(request: ChatRequest):
         raise HTTPException(429, "Chat service is busy. Please try again shortly.", headers={"Retry-After": "2"})
     try:
         return rag_service.ask_question(
-            question=request.question,
-            top_k=request.top_k,
+            question=payload.question,
+            top_k=payload.top_k,
             score_threshold=SCORE_THRESHOLD,
             source_filter=source_filter,
         )
     except Exception as error:
-        log.warning("Answer generation failed (%s)", type(error).__name__)
+        log.warning(json.dumps({
+            "event": "answer_generation_failed",
+            "request_id": request.state.request_id,
+            "error_type": type(error).__name__,
+        }))
         raise HTTPException(503, "Answer generation is unavailable. Check the Gemini configuration and try again.") from None
     finally:
         _chat_semaphore.release()
