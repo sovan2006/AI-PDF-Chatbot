@@ -5,7 +5,7 @@ export type Answer = { answer: string; sources: Source[] }
 export type UploadResult = { filename: string; status: 'indexed' | 'duplicate' | 'failed'; pages?: number; chunks?: number; embeddings?: number; message?: string; warning?: string }
 
 const tokenKey = 'documind-api-token-v1'
-const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+const base = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   status?: number
@@ -14,6 +14,23 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.status = status
   }
+}
+
+export function isSafeExternalUrl(href?: string): boolean {
+  if (!href) return false
+  try {
+    const parsed = new URL(href)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:'
+  } catch {
+    return false
+  }
+}
+
+export function isInvalidClientFilename(name: string): boolean {
+  if (!name || name.length > 200 || !/\.pdf$/i.test(name)) return true
+  if (/[\x00-\x1f\x7f<>:"|?*]/.test(name)) return true
+  const stem = name.replace(/\.pdf$/i, '').trim().toUpperCase()
+  return /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(stem)
 }
 
 export function getApiToken(): string {
@@ -34,7 +51,7 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-function statusMessage(status: number, detail?: string): string {
+export function statusMessage(status: number, detail?: string): string {
   if (detail) return detail
   if (status === 401) return 'Access token required. Unlock the workspace with your passphrase.'
   if (status === 404) return 'API endpoint not found (HTTP 404). Verify VITE_API_BASE_URL or the /api proxy.'
@@ -49,7 +66,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     const mergedHeaders = { ...authHeaders(), ...(init?.headers as Record<string, string> | undefined) }
     response = await fetch(`${base}/api${path}`, { ...init, headers: mergedHeaders })
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError('The request timed out or was cancelled. Check your API connection and try again.')
+    }
     throw new ApiError('Cannot reach the document service. Check your API connection and try again.')
   }
   const contentType = response.headers.get('content-type') || ''
@@ -69,21 +89,35 @@ export const api = {
   base,
   documents: (signal?: AbortSignal) => request<DocumentInfo[]>('/documents', { signal }),
   stats: (signal?: AbortSignal) => request<Stats>('/knowledge-base/stats', { signal }),
-  verifyAuth: (signal?: AbortSignal) => request<{ authenticated: boolean; auth_enabled: boolean }>('/auth/verify', { signal }),
+  verifyAuth: (token?: string, signal?: AbortSignal) => {
+    const headers = token !== undefined ? (token.trim() ? { Authorization: `Bearer ${token.trim()}` } : undefined) : undefined
+    return request<{ authenticated: boolean; auth_enabled: boolean }>('/auth/verify', { signal, headers })
+  },
   deleteDocument: (id: string) => request<{ deleted: string; filename: string; chunks_removed: number }>(`/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  chat: (question: string, scope: string, topK: number) => request<Answer>('/chat', {
+  chat: (question: string, scope: string, topK: number, signal?: AbortSignal) => request<Answer>('/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, document_id: scope || null, top_k: topK }),
+    signal,
   }),
-  upload: (files: File[]) => {
+  upload: (files: File[], signal?: AbortSignal) => {
     const body = new FormData()
     files.forEach(file => body.append('files', file))
-    return request<{ results: UploadResult[] }>('/documents/upload', { method: 'POST', body })
+    return request<{ results: UploadResult[] }>('/documents/upload', { method: 'POST', body, signal })
   },
   pdf: (id: string, download = false) => `${base}/api/documents/${encodeURIComponent(id)}/file${download ? '?download=true' : ''}`,
   downloadPdf: async (id: string, filename: string) => {
-    const res = await fetch(`${base}/api/documents/${encodeURIComponent(id)}/file?download=true`, { headers: authHeaders() })
-    if (!res.ok) throw new ApiError(statusMessage(res.status), res.status)
+    let res: Response
+    try {
+      res = await fetch(`${base}/api/documents/${encodeURIComponent(id)}/file?download=true`, { headers: authHeaders() })
+    } catch {
+      throw new ApiError('Cannot reach the document service. Check your API connection and try again.')
+    }
+    if (!res.ok) {
+      const contentType = res.headers.get('content-type') || ''
+      const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null
+      const detail = typeof data?.detail === 'string' ? data.detail : undefined
+      throw new ApiError(statusMessage(res.status, detail), res.status)
+    }
     const blob = await res.blob()
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')

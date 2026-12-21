@@ -56,7 +56,13 @@ export default function Reader({ document, initialPage, close }: { document: Doc
       setPdf(value)
       const target = Math.max(1, Math.min(initialPage, value.numPages))
       setPage(target); setPageText(String(target))
-    }).catch(() => { if (current) setError('The original PDF could not be loaded.') })
+    }).catch((err: unknown) => {
+      if (!current) return
+      const status = typeof err === 'object' && err !== null && 'status' in err ? Number((err as { status?: unknown }).status) : undefined
+      if (status === 401) setError('Access token required or expired. Unlock the workspace to view this PDF.')
+      else if (status === 404) setError('The original PDF is no longer available on the server.')
+      else setError('The original PDF could not be loaded.')
+    })
     return () => { current = false; void task.destroy().catch(() => {}) }
   }, [document.id, initialPage])
   useEffect(() => {
