@@ -11,7 +11,7 @@ Netlify only hosts the static React bundle built from `frontend/dist`. Because `
 Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported):
 | Resource | Minimum | Recommended | Notes |
 |---|---|---|---|
-| **RAM** | 1.5 GB | **2.0–4.0 GB** | Local process RSS with ML libs started at **956 MB**; 512 MB tiers will OOM. |
+| **RAM** | 1.5 GB | **2.0–4.0 GB** | Local ML process RSS starts around **0.94–1.35 GB** depending on loaded models/caches; 512 MB tiers will OOM. Measure under your target corpus before finalizing tier sizing. |
 | **CPU** | 1 vCPU | **2 vCPU** | Single Uvicorn worker required for embedded ChromaDB. |
 | **Persistent Disk** | 5 GB | **10–20 GB** | Stores `/app/uploads` (PDFs) and `/app/vectorstore` (ChromaDB SQLite + HNSW). |
 | **Typical Cost** | ~\$5–\$10/mo | ~\$15–\$25/mo | Small Docker VPS (e.g., Hetzner/DO/Fly/Railway 2 GB RAM + volume) + Gemini pay-as-you-go API. |

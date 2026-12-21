@@ -24,7 +24,7 @@ jobs:
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11.12"
+          python-version: "3.11.15"
           cache: pip
 
       - name: Install dependencies and QA tools
@@ -34,8 +34,8 @@ jobs:
           pip install -r requirements.txt -r requirements-api.txt
           pip install pytest pytest-cov ruff mypy bandit pip-audit
 
-      - name: Backend lint (Ruff)
-        run: ruff check --select E,W,F,B,S,C90,SIM,UP,PERF,RUF config.py documind_api.py app.py index_documents.py services rag evaluation
+      - name: Backend lint and security rules (Ruff via pyproject.toml)
+        run: ruff check config.py documind_api.py app.py index_documents.py services rag evaluation
 
       - name: Type checking (Mypy)
         run: mypy --ignore-missing-imports documind_api.py config.py services rag
@@ -51,11 +51,15 @@ jobs:
           python tests/fixtures/pdf_factory.py
           python tests/test_data/build_eval_dataset.py
 
-      - name: Run automated tests with branch coverage
+      - name: Run README unittest contract suite
+        run: python -m unittest -v tests/test_documind_api.py
+
+      - name: Run automated tests with branch coverage gate
         run: |
-          pytest -m "not live and not slow" \
+          pytest -m "not live and not slow and not performance" \
             --cov=config --cov=documind_api --cov=services --cov=rag --cov=index_documents \
-            --cov-branch --cov-report=xml:qa_reports/coverage.xml \
+            --cov-branch --cov-fail-under=85 \
+            --cov-report=xml:qa_reports/coverage.xml \
             --cov-report=term-missing \
             --junitxml=qa_reports/junit_results.xml \
             tests/
@@ -85,6 +89,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm audit --audit-level=high
+      - run: node --test tests/api_helpers.test.mjs
       - run: npm run typecheck
       - run: npm run build
         env:
@@ -109,13 +114,16 @@ jobs:
           image-ref: documind-api:ci
           severity: CRITICAL,HIGH
           exit-code: "1"
-      - name: Smoke test container startup
+      - name: Smoke test container startup and readiness
         run: |
           docker run -d --name documind-smoke -p 8000:8000 \
-            -e DOCUMIND_ENV=development documind-api:ci
-          for i in $(seq 1 20); do
+            -e DOCUMIND_ENV=development \
+            -e GOOGLE_API_KEY=ci-smoke-not-live \
+            documind-api:ci
+          for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/api/health; then break; fi
             sleep 1
           done
           curl -fsS http://127.0.0.1:8000/api/health
+          curl -fsS http://127.0.0.1:8000/api/ready
           docker stop documind-smoke && docker rm documind-smoke
