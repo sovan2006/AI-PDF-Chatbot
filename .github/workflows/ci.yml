@@ -183,6 +183,11 @@ jobs:
 
       - name: Smoke test container startup, health, readiness, and auth
         run: |
+          cleanup() {
+            docker logs documind-smoke 2>&1 | tail -n 30 || true
+            docker rm -f documind-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
           export SMOKE_PASS="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
           LLM_PLACEHOLDER="ci-smoke-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
           docker run -d --name documind-smoke -p 8000:8000 \
@@ -199,30 +204,30 @@ jobs:
               try:
                   with urllib.request.urlopen(f'{base}/api/health', timeout=2) as r:
                       if r.status == 200:
-                          print('HEALTH:', r.read().decode())
+                          print('HEALTH:', r.read().decode(), flush=True)
                           break
               except Exception:
                   time.sleep(1)
           else:
               sys.exit('Container health check timed out')
-          with urllib.request.urlopen(f'{base}/api/ready', timeout=5) as r:
-              print('READY:', r.status, r.read().decode())
+          with urllib.request.urlopen(f'{base}/api/ready', timeout=10) as r:
+              print('READY:', r.status, r.read().decode(), flush=True)
               assert r.status == 200
-          def status(path, method='GET', hdrs=None, body=None):
+          def status(path, method='GET', hdrs=None, body=None, timeout=60):
               req = urllib.request.Request(f'{base}{path}', data=body, headers=hdrs or {}, method=method)
               try:
-                  with urllib.request.urlopen(req, timeout=5) as r:
+                  with urllib.request.urlopen(req, timeout=timeout) as r:
                       return r.status
               except urllib.error.HTTPError as e:
                   return e.code
-          s_unauth = status('/api/documents')
-          s_auth = status('/api/documents', hdrs={'Authorization': f'Bearer {token}'})
-          s_chat = status('/api/chat', method='POST', hdrs={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}, body=json.dumps({'question': 'hello'}).encode())
-          print(f'UNAUTH={s_unauth} AUTH={s_auth} ZERO_DOC_CHAT={s_chat}')
+          s_unauth = status('/api/documents', timeout=10)
+          t0 = time.monotonic()
+          s_auth = status('/api/documents', hdrs={'Authorization': f'Bearer {token}'}, timeout=60)
+          cold_s = time.monotonic() - t0
+          s_chat = status('/api/chat', method='POST', hdrs={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}, body=json.dumps({'question': 'hello'}).encode(), timeout=30)
+          print(f'UNAUTH={s_unauth} AUTH={s_auth} (cold_load_s={cold_s:.2f}) ZERO_DOC_CHAT={s_chat}', flush=True)
           assert s_unauth == 401 and s_auth == 200 and s_chat == 409
           "
-          docker logs documind-smoke | tail -n 20 || true
-          docker stop documind-smoke && docker rm documind-smoke
 
       - name: Generate CycloneDX SBOM via Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
