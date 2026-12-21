@@ -1,9 +1,6 @@
-<<<<<<< HEAD
-62caf258e6bc73b624ccc730088efdc2bd491723:tests/fixtures/pdf_factory.py:generic-api-key:282
-=======
 # Exact false-positive fingerprints from historical commit bb1c1c1 in PR #3:
 # synthetic CI smoke-test placeholder header (replaced with ephemeral secrets.token_hex).
 # Zero global rules or path exclusions are applied.
 bb1c1c15826669e19c289af985dcec2a3e344539:.github/workflows/ci.yml:curl-auth-header:201
 bb1c1c15826669e19c289af985dcec2a3e344539:.github/workflows/ci.yml:curl-auth-header:207
->>>>>>> origin/main
+62caf258e6bc73b624ccc730088efdc2bd491723:tests/fixtures/pdf_factory.py:generic-api-key:282
