@@ -104,7 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t documind-api:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: documind-api:ci
           severity: CRITICAL,HIGH
