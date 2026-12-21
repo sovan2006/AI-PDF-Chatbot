@@ -164,9 +164,14 @@ AI-PDF-Chatbot/
 ├── documind_api.py                # FastAPI REST adapter
 ├── index_documents.py
 ├── config.py
-├── requirements.txt
-├── requirements-api.txt
-├── Dockerfile
+├── constraints.txt                # Transitive Python security floors
+├── requirements.txt               # Minimal production FastAPI + RAG deps
+├── requirements-api.txt           # Backwards-compatible alias -> requirements.txt
+├── requirements-ui.txt            # Optional legacy Streamlit UI deps
+├── requirements-dev.txt           # Dev, test, lint, and audit tools
+├── Dockerfile                     # Multi-stage non-root production image
+├── .dockerignore
+├── .gitleaksignore                # Two scoped false-positive fingerprints
 ├── netlify.toml
 ├── .env.example
 └── README.md
@@ -195,7 +200,11 @@ cd AI-PDF-Chatbot
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt -r requirements-api.txt
+python -m pip install -r requirements.txt
+# Optional legacy Streamlit UI:
+# python -m pip install -r requirements-ui.txt
+# Optional dev/test/security tools:
+# python -m pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 

@@ -63,3 +63,16 @@ Based on the local QA baseline (Apple M1, Python 3.11.15, full ML stack imported
 - [ ] Ask an off-topic question → grounded abstention (`"I could not find the answer..."`)
 - [ ] Delete the sample PDF (`DELETE /api/documents/{id}`) → removed from list & reader
 - [ ] Confirm browser console has zero 404/CORS errors
+
+## 7. Container Build & Known Upstream Security Blockers
+Measured from CI run `50850602079` (`fix/end-to-end-production-readiness`, commit `dfe8e9f`):
+- **Multi-stage Docker image (`documind-api:ci`):** `635,276,528` bytes (`635 MB` compressed / `2.81 GB` unpacked), non-root `appuser`, read-only source ownership, pre-cached `all-MiniLM-L6-v2` (offline mode at runtime), cold first authenticated load `3.81 s`, CycloneDX 1.6 SBOM (`282` components).
+- **Split dependencies:** `Dockerfile` installs `constraints.txt` + `requirements.txt` only (CPU-only `torch==2.13.0`). `streamlit`, `GitPython`, `pillow`, and `langgraph-sdk` are excluded from the FastAPI image.
+- **Unresolved release blockers (must NOT be suppressed without owner risk acceptance):**
+  - `pip-audit`: `9` entries (`8` unique advisories) across `chromadb==1.5.9` and `orjson==3.13.0` — all have empty `fix_versions` on PyPI. `torch (2.13.0+cpu)` is skipped by `pip-audit` (not hosted on PyPI).
+  - Trivy Debian 13.8 OS: `51` unfixed `HIGH`, `0` `CRITICAL`, `0` fixed after `apt-get upgrade -y`.
+  - Trivy Python packages: `4` unfixed `chromadb 1.5.9` (`2 CRITICAL`, `2 HIGH`) + `1` `setuptools 70.3.0` (`HIGH`, `CVE-2025-47273`, fixed in `78.1.1`; `setuptools 84.2.1` is installed in both `/usr/local/...` and `/opt/venv/...`, while Trivy still detects two `setuptools@70.3.0` records without `FilePath` requiring container path inspection).
+  - Frontend `npm audit`: `0` high/critical, `4` low severity (`katex` `GHSA-238p-pmpm-9mq7`, breaking fix via `rehype-katex@1.2.0`).
+  - Live deployment (`BUG-001`) and live Gemini API evaluation remain unexecuted pending explicit owner approval.
+
+See [qa_reports/devsecops/final_devsecops_report.md](qa_reports/devsecops/final_devsecops_report.md) for full details and advisory IDs.
