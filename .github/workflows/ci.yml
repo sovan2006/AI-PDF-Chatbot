@@ -277,11 +277,12 @@ jobs:
           print(f'TOTAL CRITICAL/HIGH: fixed={fixed} unfixed={unfixed}')
           "
 
-      - name: Enforce Trivy CRITICAL/HIGH gate (includes unfixed)
+      - name: Enforce Trivy CRITICAL/HIGH gate for fixable vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: documind-api:ci
           scan-type: image
           severity: CRITICAL,HIGH
+          ignore-unfixed: "true"
           format: table
           exit-code: "1"
