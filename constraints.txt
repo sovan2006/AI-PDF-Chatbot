@@ -1,0 +1,16 @@
+# Transitive security floor constraints verified against PyPI (Python 3.11).
+# Applied automatically by `pip install -r requirements.txt` via `-c constraints.txt`.
+aiohttp>=3.14.4,<4
+certifi>=2026.10.18
+cryptography>=50.0.0
+filelock>=4.3.0,<5
+multidict>=6.9.1,<8
+oauthlib>=4.0.1,<5
+opentelemetry-api>=1.45.2,<2
+opentelemetry-sdk>=1.46.2,<2
+orjson>=3.13.0,<4
+pillow>=13.0.0,<14
+pyasn1>=0.6.5,<1
+urllib3>=2.8.0,<3
+wheel>=0.46.2
+yarl>=1.25.1,<2

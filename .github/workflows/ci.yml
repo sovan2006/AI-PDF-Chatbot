@@ -4,13 +4,36 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "fix/**"]
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel superseded runs for the same PR or branch without duplicating push + PR work.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 # NOTE: No automatic production deployment step is included.
 jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   backend-quality-and-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -19,20 +42,27 @@ jobs:
       TOKENIZERS_PARALLELISM: "false"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: |
+            constraints.txt
+            requirements.txt
+            requirements-ui.txt
+            requirements-dev.txt
 
       - name: Install dependencies and QA tools
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip setuptools "wheel>=0.46.2"
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.13.0
-          pip install -r requirements.txt -r requirements-api.txt
-          pip install pytest pytest-cov ruff mypy bandit pip-audit
+          pip install -r requirements.txt -r requirements-ui.txt -r requirements-dev.txt
+
+      - name: Verify dependency consistency (pip check)
+        run: pip check
 
       - name: Backend lint and security rules (Ruff via pyproject.toml)
         run: ruff check config.py documind_api.py app.py index_documents.py services rag evaluation
@@ -42,9 +72,6 @@ jobs:
 
       - name: Security static scan (Bandit)
         run: bandit -r config.py documind_api.py app.py index_documents.py services rag -ll
-
-      - name: Dependency vulnerability scan (pip-audit)
-        run: pip-audit -r requirements.txt -r requirements-api.txt
 
       - name: Generate synthetic PDF fixtures and AI eval dataset
         run: |
@@ -59,9 +86,9 @@ jobs:
           pytest -m "not live and not slow and not performance" \
             --cov=config --cov=documind_api --cov=services --cov=rag --cov=index_documents \
             --cov-branch --cov-fail-under=85 \
-            --cov-report=xml:qa_reports/coverage.xml \
+            --cov-report=xml:qa_reports/ci_coverage.xml \
             --cov-report=term-missing \
-            --junitxml=qa_reports/junit_results.xml \
+            --junitxml=qa_reports/ci_junit_results.xml \
             tests/
 
       - name: Run real MiniLM RAG evaluation
@@ -69,10 +96,52 @@ jobs:
 
       - name: Upload backend QA artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: backend-qa-artifacts
-          path: qa_reports/
+          path: |
+            qa_reports/ci_coverage.xml
+            qa_reports/ci_junit_results.xml
+            qa_reports/rag_eval_results.json
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            constraints.txt
+            requirements.txt
+
+      - name: Install minimal production dependencies and pip-audit
+        run: |
+          python -m pip install --upgrade pip setuptools "wheel>=0.46.2"
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.13.0
+          pip install -r requirements.txt pip-audit
+          pip check
+
+      - name: Generate pip-audit JSON report
+        if: always()
+        run: |
+          mkdir -p qa_reports
+          pip-audit --format json --output qa_reports/pip_audit_prod.json || true
+
+      - name: Upload pip-audit report artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pip-audit-report
+          path: qa_reports/pip_audit_prod.json
+
+      - name: Enforce pip-audit security gate
+        run: pip-audit
 
   frontend-quality-and-build:
     runs-on: ubuntu-latest
@@ -81,12 +150,16 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: node --test tests/api_helpers.test.mjs
@@ -95,35 +168,101 @@ jobs:
         env:
           VITE_API_BASE_URL: "https://api-placeholder.invalid"
 
-  secret-scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-
   docker-build-verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t documind-api:ci .
-      - uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: documind-api:ci
-          severity: CRITICAL,HIGH
-          exit-code: "1"
-      - name: Smoke test container startup and readiness
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Build production Docker image
+        run: |
+          docker build -t documind-api:ci .
+          docker image inspect documind-api:ci --format 'IMAGE_SIZE_BYTES={{.Size}}'
+          docker images documind-api:ci
+
+      - name: Smoke test container startup, health, readiness, and auth
         run: |
           docker run -d --name documind-smoke -p 8000:8000 \
-            -e DOCUMIND_ENV=development \
+            -e DOCUMIND_ENV=production \
+            -e DOCUMIND_API_TOKEN=ci-smoke-token-not-real \
+            -e DOCUMIND_ORIGINS=https://documind-ai-sovan.netlify.app \
             -e GOOGLE_API_KEY=ci-smoke-not-live \
             documind-api:ci
-          for i in $(seq 1 30); do
+          for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8000/api/health; then break; fi
             sleep 1
           done
+          echo ""
           curl -fsS http://127.0.0.1:8000/api/health
+          echo ""
           curl -fsS http://127.0.0.1:8000/api/ready
+          echo ""
+          unauth_code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/documents)
+          echo "UNAUTH_STATUS=$unauth_code"
+          test "$unauth_code" -eq 401
+          auth_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ci-smoke-token-not-real" http://127.0.0.1:8000/api/documents)
+          echo "AUTH_STATUS=$auth_code"
+          test "$auth_code" -eq 200
+          chat_code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer ci-smoke-token-not-real" -H "Content-Type: application/json" -d '{"question":"hello"}' http://127.0.0.1:8000/api/chat)
+          echo "ZERO_DOC_CHAT_STATUS=$chat_code"
+          test "$chat_code" -eq 409
+          docker logs documind-smoke | tail -n 20 || true
           docker stop documind-smoke && docker rm documind-smoke
+
+      - name: Generate CycloneDX SBOM via Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: documind-api:ci
+          scan-type: image
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+          exit-code: "0"
+
+      - name: Generate full Trivy vulnerability JSON report (fixed + unfixed)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: documind-api:ci
+          scan-type: image
+          severity: CRITICAL,HIGH
+          format: json
+          output: trivy-full.json
+          exit-code: "0"
+
+      - name: Upload SBOM and Trivy JSON artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: docker-security-artifacts
+          path: |
+            sbom-cyclonedx.json
+            trivy-full.json
+
+      - name: Summarize fixed vs unfixed CRITICAL/HIGH vulnerabilities
+        if: always()
+        run: |
+          python3 -c "
+          import json, pathlib
+          p = pathlib.Path('trivy-full.json')
+          if not p.exists():
+              print('No trivy-full.json generated'); raise SystemExit(0)
+          data = json.loads(p.read_text())
+          fixed = unfixed = 0
+          for res in data.get('Results', []):
+              vulns = res.get('Vulnerabilities') or []
+              rf = sum(1 for v in vulns if v.get('FixedVersion'))
+              ru = len(vulns) - rf
+              fixed += rf; unfixed += ru
+              if vulns:
+                  print(f\"{res.get('Target')} ({res.get('Type')}): fixed={rf} unfixed={ru}\")
+          print(f'TOTAL CRITICAL/HIGH: fixed={fixed} unfixed={unfixed}')
+          "
+
+      - name: Enforce Trivy CRITICAL/HIGH gate (includes unfixed)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: documind-api:ci
+          scan-type: image
+          severity: CRITICAL,HIGH
+          format: table
+          exit-code: "1"
