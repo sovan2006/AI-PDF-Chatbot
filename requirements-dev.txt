@@ -1,0 +1,11 @@
+# Development, testing, and security audit dependencies.
+-r requirements.txt
+pytest>=9.0,<10
+pytest-cov>=7.0,<8
+httpx>=0.28.1,<1
+ruff>=0.14
+mypy>=1.15
+bandit>=1.8
+pip-audit>=2.9
+PyMuPDF>=1.25
+psutil>=6.0

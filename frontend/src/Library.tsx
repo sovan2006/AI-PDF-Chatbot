@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { AlertTriangle, BookOpen, Database, FileText, Grid2X2, Layers3, List, LoaderCircle, MessageSquare, Search, Trash2, UploadCloud, X } from 'lucide-react'
-import { api, type DocumentInfo, type Stats, type UploadResult } from './api'
+import { api, isInvalidClientFilename, type DocumentInfo, type Stats, type UploadResult } from './api'
 import { card, field, IconButton, outline, primary } from './ui'
 
 export function Library({ docs, stats, state, upload, open, chat, retry, remove }: {
@@ -38,6 +38,7 @@ export function Upload({ refresh, chat, state, retry }: { refresh: () => void; c
       const next = [...prev]
       for (const file of Array.from(list)) {
         if (!/\.pdf$/i.test(file.name) || file.size < 1 || file.size > 25 * 1024 ** 2) issues.push(`${file.name}: choose a non-empty PDF up to 25 MiB.`)
+        else if (isInvalidClientFilename(file.name)) issues.push(`${file.name}: invalid filename (avoid control characters, reserved names, or < > : " | ? *).`)
         else if (next.length >= 10) { issues.push('Select up to 10 PDFs per batch.'); break }
         else if (!next.some(f => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified)) next.push(file)
       }
@@ -49,14 +50,15 @@ export function Upload({ refresh, chat, state, retry }: { refresh: () => void; c
     if (offline || busy || !files.length) return
     setBusy(true); setErrors([]); setResults([])
     const batch = [...files]
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort('timeout'), 120000)
     try {
-      const data = await api.upload(batch)
+      const data = await api.upload(batch, controller.signal)
       setResults(data.results)
-      const failedNames = new Set(data.results.filter(r => r.status === 'failed').map(r => r.filename))
-      setFiles(prev => prev.filter(file => failedNames.has(file.name)))
+      setFiles(batch.filter((_, index) => data.results[index]?.status === 'failed'))
       refresh()
     } catch (e) { setErrors([e instanceof Error ? e.message : 'Upload failed. Try again.']) }
-    finally { setBusy(false) }
+    finally { clearTimeout(timeout); setBusy(false) }
   }
   return <>
     <h1 className="text-3xl font-extrabold tracking-tight">Upload Documents</h1><p className="mt-2 text-muted">Add PDFs to make them searchable in your workspace.</p>

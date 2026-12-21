@@ -131,25 +131,26 @@ class VectorStoreManager:
         if top_k <= 0:
             raise ValueError("top_k must be greater than 0.")
 
-        collection_count = self.collection.count()
-        if collection_count == 0:
-            return []
+        with self._lock:
+            collection_count = self.collection.count()
+            if collection_count == 0:
+                return []
 
-        if hasattr(query_embedding, "tolist"):
-            query_embedding = query_embedding.tolist()
+            if hasattr(query_embedding, "tolist"):
+                query_embedding = query_embedding.tolist()
 
-        query_parameters = {
-            "query_embeddings": [query_embedding],
-            "n_results": min(top_k, collection_count),
-            "include": ["documents", "metadatas", "distances"],
-        }
-        if source_filter:
-            query_parameters["where"] = {"source": source_filter}
+            query_parameters = {
+                "query_embeddings": [query_embedding],
+                "n_results": min(top_k, collection_count),
+                "include": ["documents", "metadatas", "distances"],
+            }
+            if source_filter:
+                query_parameters["where"] = {"source": source_filter}
 
-        try:
-            results = self.collection.query(**query_parameters)
-        except Exception as error:
-            raise RuntimeError(f"Vector search failed: {error}") from error
+            try:
+                results = self.collection.query(**query_parameters)
+            except Exception as error:
+                raise RuntimeError(f"Vector search failed: {error}") from error
 
         ids = results.get("ids", [[]])[0]
         documents = results.get("documents", [[]])[0]
@@ -177,7 +178,8 @@ class VectorStoreManager:
     def get_document_sources(self):
         """Return unique sorted document source paths stored in ChromaDB."""
         try:
-            results = self.collection.get(include=["metadatas"])
+            with self._lock:
+                results = self.collection.get(include=["metadatas"])
             metadatas = results.get("metadatas") or []
             return sorted(
                 {m.get("source") for m in metadatas if m and m.get("source")}
@@ -205,4 +207,5 @@ class VectorStoreManager:
         return document_options
 
     def get_collection_count(self):
-        return self.collection.count()
+        with self._lock:
+            return self.collection.count()

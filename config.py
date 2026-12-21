@@ -48,6 +48,8 @@ HYBRID_CANDIDATE_K = 20
 DENSE_WEIGHT = 0.7
 BM25_WEIGHT = 0.3
 RRF_K = 60
+# Default preserved at 0.35 for API contract compatibility; empirical sweep
+# recommends DOCUMIND_SCORE_THRESHOLD=0.25 (95.45% held-out Doc/Page R@5).
 SCORE_THRESHOLD = float(os.getenv("DOCUMIND_SCORE_THRESHOLD", "0.35"))
 
 # ============================================================
