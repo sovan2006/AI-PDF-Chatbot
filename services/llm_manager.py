@@ -4,6 +4,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from google import genai
@@ -169,7 +170,7 @@ class LLMManager:
         if system_instruction and hasattr(types, "GenerateContentConfig"):
             config = types.GenerateContentConfig(system_instruction=system_instruction)
 
-        kwargs = {"model": self.model_name, "contents": prompt}
+        kwargs: dict[str, Any] = {"model": self.model_name, "contents": prompt}
         if config is not None:
             kwargs["config"] = config
 
