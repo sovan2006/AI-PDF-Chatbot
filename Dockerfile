@@ -22,7 +22,7 @@ COPY constraints.txt requirements.txt ./
 
 # Upgrade packaging tools, install CPU-only PyTorch wheel to avoid CUDA bloat,
 # then install minimal production FastAPI + RAG dependencies.
-RUN pip install --upgrade pip setuptools "wheel>=0.46.2" \
+RUN pip install --upgrade pip "setuptools>=78.1.1" "wheel>=0.46.2" \
     && pip install --index-url https://download.pytorch.org/whl/cpu torch==2.13.0 \
     && pip install -r requirements.txt \
     && pip check
@@ -52,7 +52,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
-    && /usr/local/bin/python -m pip install --upgrade pip setuptools "wheel>=0.46.2" \
+    && /usr/local/bin/python -m pip install --upgrade pip "setuptools>=78.1.1" "wheel>=0.46.2" \
     && groupadd --system appuser \
     && useradd --system --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser
 

@@ -183,30 +183,44 @@ jobs:
 
       - name: Smoke test container startup, health, readiness, and auth
         run: |
+          export SMOKE_PASS="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+          LLM_PLACEHOLDER="ci-smoke-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
           docker run -d --name documind-smoke -p 8000:8000 \
             -e DOCUMIND_ENV=production \
-            -e DOCUMIND_API_TOKEN=ci-smoke-token-not-real \
+            -e DOCUMIND_API_TOKEN="$SMOKE_PASS" \
             -e DOCUMIND_ORIGINS=https://documind-ai-sovan.netlify.app \
-            -e GOOGLE_API_KEY=ci-smoke-not-live \
+            -e GOOGLE_API_KEY="$LLM_PLACEHOLDER" \
             documind-api:ci
-          for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:8000/api/health; then break; fi
-            sleep 1
-          done
-          echo ""
-          curl -fsS http://127.0.0.1:8000/api/health
-          echo ""
-          curl -fsS http://127.0.0.1:8000/api/ready
-          echo ""
-          unauth_code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/documents)
-          echo "UNAUTH_STATUS=$unauth_code"
-          test "$unauth_code" -eq 401
-          auth_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ci-smoke-token-not-real" http://127.0.0.1:8000/api/documents)
-          echo "AUTH_STATUS=$auth_code"
-          test "$auth_code" -eq 200
-          chat_code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer ci-smoke-token-not-real" -H "Content-Type: application/json" -d '{"question":"hello"}' http://127.0.0.1:8000/api/chat)
-          echo "ZERO_DOC_CHAT_STATUS=$chat_code"
-          test "$chat_code" -eq 409
+          python3 -c "
+          import json, os, sys, time, urllib.error, urllib.request
+          token = os.environ['SMOKE_PASS']
+          base = 'http://127.0.0.1:8000'
+          for _ in range(40):
+              try:
+                  with urllib.request.urlopen(f'{base}/api/health', timeout=2) as r:
+                      if r.status == 200:
+                          print('HEALTH:', r.read().decode())
+                          break
+              except Exception:
+                  time.sleep(1)
+          else:
+              sys.exit('Container health check timed out')
+          with urllib.request.urlopen(f'{base}/api/ready', timeout=5) as r:
+              print('READY:', r.status, r.read().decode())
+              assert r.status == 200
+          def status(path, method='GET', hdrs=None, body=None):
+              req = urllib.request.Request(f'{base}{path}', data=body, headers=hdrs or {}, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as r:
+                      return r.status
+              except urllib.error.HTTPError as e:
+                  return e.code
+          s_unauth = status('/api/documents')
+          s_auth = status('/api/documents', hdrs={'Authorization': f'Bearer {token}'})
+          s_chat = status('/api/chat', method='POST', hdrs={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}, body=json.dumps({'question': 'hello'}).encode())
+          print(f'UNAUTH={s_unauth} AUTH={s_auth} ZERO_DOC_CHAT={s_chat}')
+          assert s_unauth == 401 and s_auth == 200 and s_chat == 409
+          "
           docker logs documind-smoke | tail -n 20 || true
           docker stop documind-smoke && docker rm documind-smoke
 

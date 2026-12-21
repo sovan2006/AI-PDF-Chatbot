@@ -11,6 +11,7 @@ opentelemetry-sdk>=1.46.2,<2
 orjson>=3.13.0,<4
 pillow>=13.0.0,<14
 pyasn1>=0.6.5,<1
+setuptools>=78.1.1
 urllib3>=2.8.0,<3
 wheel>=0.46.2
 yarl>=1.25.1,<2

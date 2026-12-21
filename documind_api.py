@@ -277,7 +277,7 @@ def _check_vectorstore_readable() -> bool:
     try:
         conn = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True, timeout=2.0)
         try:
-            conn.execute("SELECT 1").fetchone()
+            conn.execute("SELECT name FROM sqlite_master LIMIT 1").fetchone()
         finally:
             conn.close()
         return True
