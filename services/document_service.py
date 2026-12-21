@@ -6,15 +6,15 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from langchain_community.document_loaders import PyPDFLoader
-
 from config import CHUNK_OVERLAP, CHUNK_SIZE, COLLECTION_NAME
+from rag.document_loader import load_pdf_file
 from rag.embedding_manager import EmbeddingManager
 from rag.text_cleaner import clean_documents
 from rag.text_splitter import split_documents
 from rag.vector_store import VectorStoreManager
 from services.filename import validate_filename
 
+MAX_PDF_BYTES = 25 * 1024 * 1024
 log = logging.getLogger(__name__)
 
 
@@ -45,6 +45,7 @@ class DocumentService:
 
         self.upload_directory.mkdir(parents=True, exist_ok=True)
         self.vectorstore_directory.mkdir(parents=True, exist_ok=True)
+        self._cleanup_stale_staging()
 
         self.embedding_manager = EmbeddingManager()
         self.vector_store = VectorStoreManager(
@@ -52,6 +53,15 @@ class DocumentService:
             collection_name=self.collection_name,
         )
         print("Document Service Initialized.")
+
+    def _cleanup_stale_staging(self) -> None:
+        """Remove leftover `.staging_*.pdf` files from interrupted prior runs."""
+        for leftover in self.upload_directory.glob(".staging_*.pdf"):
+            try:
+                if leftover.is_file() or leftover.is_symlink():
+                    leftover.unlink(missing_ok=True)
+            except OSError as error:
+                log.warning("Could not remove stale staging file (%s)", type(error).__name__)
 
     @staticmethod
     def _calculate_file_hash(file_bytes: bytes) -> str:
@@ -90,6 +100,10 @@ class DocumentService:
         file_bytes = uploaded_file.getvalue()
         if not file_bytes:
             raise ValueError("Uploaded PDF is empty.")
+        if len(file_bytes) > MAX_PDF_BYTES:
+            raise ValueError("Uploaded PDF exceeds the 25 MiB limit.")
+        if b"%PDF-" not in file_bytes[:1024]:
+            raise ValueError("File does not appear to be a valid PDF.")
         file_hash = self._calculate_file_hash(file_bytes)
         return filename, file_bytes, file_hash
 
@@ -106,13 +120,7 @@ class DocumentService:
         return file_path, file_hash
 
     def load_pdf(self, file_path: Path):
-        try:
-            loader = PyPDFLoader(str(file_path))
-            documents = loader.load()
-        except Exception as error:
-            raise RuntimeError(f"Failed to load PDF: {error}") from error
-        if not documents:
-            raise ValueError("No readable text found in PDF.")
+        documents = load_pdf_file(str(file_path))
         print(f"Loaded PDF: {file_path.name} ({len(documents)} pages)")
         return documents
 

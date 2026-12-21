@@ -4,6 +4,7 @@ import hmac
 import logging
 import os
 import re
+import sqlite3
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -262,12 +263,36 @@ def health():
     return {"status": "online"}
 
 
+def _check_vectorstore_readable() -> bool:
+    """Verify ChromaDB SQLite is readable without cold-loading SentenceTransformers."""
+    if "documents" in services.__dict__:
+        try:
+            _ = services.documents.vector_store.get_collection_count()
+            return True
+        except Exception:
+            return False
+    sqlite_path = Path(VECTORSTORE_DIRECTORY) / "chroma.sqlite3"
+    if not sqlite_path.exists():
+        return Path(VECTORSTORE_DIRECTORY).is_dir() and os.access(VECTORSTORE_DIRECTORY, os.W_OK)
+    try:
+        conn = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True, timeout=2.0)
+        try:
+            conn.execute("SELECT 1").fetchone()
+        finally:
+            conn.close()
+        return True
+    except sqlite3.Error:
+        return False
+
+
 @app.get("/api/ready")
 def ready():
-    """Readiness check verifying API key presence, storage writability, and vectorstore access."""
+    """Readiness check verifying API key presence, storage writability, and vectorstore readability."""
     has_key = bool(os.getenv("GOOGLE_API_KEY", "").strip())
     uploads_ok = Path(UPLOAD_DIRECTORY).is_dir() and os.access(UPLOAD_DIRECTORY, os.W_OK)
-    vector_ok = Path(VECTORSTORE_DIRECTORY).is_dir() and os.access(VECTORSTORE_DIRECTORY, os.W_OK)
+    vector_writable = Path(VECTORSTORE_DIRECTORY).is_dir() and os.access(VECTORSTORE_DIRECTORY, os.W_OK)
+    vector_readable = _check_vectorstore_readable() if vector_writable else False
+    vector_ok = vector_writable and vector_readable
     auth_ok = bool(_configured_token()) or _env_mode() != "production"
     all_ready = has_key and uploads_ok and vector_ok and auth_ok
     payload = {
@@ -275,7 +300,8 @@ def ready():
         "checks": {
             "llm_key_configured": has_key,
             "uploads_writable": uploads_ok,
-            "vectorstore_writable": vector_ok,
+            "vectorstore_writable": vector_writable,
+            "vectorstore_readable": vector_readable,
             "auth_configured": auth_ok,
         },
     }
@@ -350,11 +376,7 @@ def delete_document(key: str):
         removed_chunks = services.documents.vector_store.delete_by_source(row["source"])
         if path is not None:
             path.unlink(missing_ok=True)
-        # Invalidate cached BM25 index if RAGService is initialized
-        if "rag" in services.__dict__:
-            bm25 = getattr(services.rag, "bm25_retriever", None)
-            if bm25 is not None and hasattr(bm25, "invalidate_cache"):
-                bm25.invalidate_cache()
+        _invalidate_bm25_cache()
         return {"deleted": key, "filename": row["filename"], "chunks_removed": removed_chunks}
 
 
@@ -399,6 +421,22 @@ def _run_index(service, name: str, data: bytes, digest: str, has_js: bool) -> di
             out["warning"] = "Embedded PDF JavaScript detected; only extracted text is indexed."
         _invalidate_bm25_cache()
         return out
+    except ValueError as error:
+        if not service._is_file_indexed(digest):
+            path.unlink(missing_ok=True)
+        msg = str(error)
+        safe_prefixes = (
+            "This PDF is password-protected",
+            "This PDF appears to be scanned or image-only",
+            "Invalid PDF filename",
+            "Uploaded PDF exceeds",
+            "File does not appear to be a valid PDF",
+        )
+        user_msg = msg if msg.startswith(safe_prefixes) else (
+            "Indexing failed. Check that the PDF has readable text and is not password-protected."
+        )
+        log.warning("PDF indexing rejected (%s)", type(error).__name__)
+        return {"filename": name, "status": "failed", "message": user_msg}
     except Exception as error:
         if not service._is_file_indexed(digest):
             path.unlink(missing_ok=True)

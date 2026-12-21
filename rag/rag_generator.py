@@ -1,18 +1,35 @@
 import inspect
+import os
 import re
 
-_CITATION_RE = re.compile(r"\[Source\s+(\d+)\]", re.IGNORECASE)
-_SECRET_ECHO_RE = re.compile(r"(?:AIza[0-9A-Za-z\-_]{35}|sk-[0-9A-Za-z]{20,})")
+_CITATION_RE = re.compile(r"\[Source\s+(\d+(?:\s*,\s*\d+)*)\]", re.IGNORECASE)
+_SECRET_ECHO_RE = re.compile(
+    r"(?:AIza[0-9A-Za-z\-_]{35}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{36}|AKIA[0-9A-Z]{16}"
+    r"|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----.*?-----END (?:RSA |EC )?PRIVATE KEY-----"
+    r"|Bearer\s+[A-Za-z0-9\-._~+/]{20,}=*)",
+    re.DOTALL,
+)
+_SCRIPT_TAG_RE = re.compile(r"<\s*script\b[^>]*>.*?<\s*/\s*script\s*>", re.IGNORECASE | re.DOTALL)
+_UNSAFE_URL_RE = re.compile(r"\((?:javascript|data\s*:\s*text/html):[^)]*\)", re.IGNORECASE)
 
 
 def sanitize_output_and_citations(answer: str, sources: list[dict]) -> str:
-    """Strip accidental secret patterns and remove fabricated [Source N] citations."""
+    """Strip secret echoes, dangerous markup/URLs, and fabricated [Source N] citations."""
     cleaned = _SECRET_ECHO_RE.sub("[REDACTED]", answer)
+    for env_name in ("GOOGLE_API_KEY", "DOCUMIND_API_TOKEN"):
+        secret = os.getenv(env_name, "").strip()
+        if len(secret) >= 8 and secret in cleaned:
+            cleaned = cleaned.replace(secret, "[REDACTED]")
+    cleaned = _SCRIPT_TAG_RE.sub("", cleaned)
+    cleaned = _UNSAFE_URL_RE.sub("(#)", cleaned)
+
     valid_ranks = {int(s["rank"]) for s in sources if isinstance(s.get("rank"), int)}
 
     def _replace(match: re.Match) -> str:
-        rank = int(match.group(1))
-        return match.group(0) if rank in valid_ranks else ""
+        kept = [int(n.strip()) for n in match.group(1).split(",") if n.strip().isdigit() and int(n.strip()) in valid_ranks]
+        if not kept:
+            return ""
+        return " ".join(f"[Source {rank}]" for rank in kept)
 
     cleaned = _CITATION_RE.sub(_replace, cleaned)
     return re.sub(r"  +", " ", cleaned).strip()

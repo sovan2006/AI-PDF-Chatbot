@@ -192,3 +192,121 @@ def test_reg_bug010_prompt_fencing_and_citation_sanitization():
     assert "[Source 99]" not in cleaned
     assert "AIza" not in cleaned
     assert "[REDACTED]" in cleaned
+
+
+@pytest.mark.regression
+def test_reg_output_sanitizes_multi_citations_tokens_and_xss(monkeypatch):
+    from rag.rag_generator import sanitize_output_and_citations
+    monkeypatch.setenv("DOCUMIND_API_TOKEN", "super-secret-demo-token-42")
+    raw = (
+        "Fact [Source 1, 99] token super-secret-demo-token-42 "
+        "<script>alert(1)</script> [click](javascript:alert(1)) "
+        "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+    )
+    cleaned = sanitize_output_and_citations(raw, [{"rank": 1}])
+    assert "[Source 1]" in cleaned and "99" not in cleaned
+    assert "super-secret-demo-token-42" not in cleaned
+    assert "<script>" not in cleaned
+    assert "javascript:" not in cleaned
+    assert "eyJhbGciOi" not in cleaned
+
+
+@pytest.mark.regression
+def test_reg_ready_detects_corrupted_vectorstore_sqlite(isolated_api_client, monkeypatch, tmp_path):
+    import documind_api as api
+    client, *_ = isolated_api_client
+    bad_vs = tmp_path / "corrupt_vs"
+    bad_vs.mkdir()
+    (bad_vs / "chroma.sqlite3").write_bytes(b"not a valid sqlite database header")
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake-key-for-ready-check")
+    monkeypatch.setattr(api, "VECTORSTORE_DIRECTORY", str(bad_vs))
+    monkeypatch.setattr(api, "services", api.Services())
+    r = client.get("/api/ready")
+    assert r.status_code == 503
+    assert r.json()["checks"]["vectorstore_readable"] is False
+
+
+@pytest.mark.regression
+def test_reg_scanned_and_encrypted_pdf_messages(pdf_paths):
+    from rag.document_loader import load_pdf_file
+    with pytest.raises(ValueError, match="password-protected"):
+        load_pdf_file(str(pdf_paths["password_encrypted.pdf"]))
+    with pytest.raises(ValueError, match="scanned or image-only"):
+        load_pdf_file(str(pdf_paths["image_only_scanned.pdf"]))
+
+
+@pytest.mark.regression
+def test_reg_cli_reindex_failure_preserves_existing_vectorstore(tmp_dirs, det_embedder, pdf_paths):
+    import shutil
+    from unittest.mock import patch
+    import index_documents as cli
+    from rag.vector_store import VectorStoreManager
+
+    uploads, vectorstore = tmp_dirs
+    src_pdf = pdf_paths["research_transformer.pdf"]
+    shutil.copy2(src_pdf, uploads / src_pdf.name)
+
+    with patch.object(cli, "UPLOAD_DIRECTORY", str(uploads)), \
+         patch.object(cli, "VECTORSTORE_DIRECTORY", str(vectorstore)), \
+         patch.object(cli, "EmbeddingManager", return_value=det_embedder):
+        cli.index_documents()
+    before_count = VectorStoreManager(persist_directory=str(vectorstore)).get_collection_count()
+    assert before_count >= 1
+
+    class FailingEmbedder:
+        def generate_embeddings(self, _texts):
+            raise RuntimeError("embedding boom")
+
+    with patch.object(cli, "UPLOAD_DIRECTORY", str(uploads)), \
+         patch.object(cli, "VECTORSTORE_DIRECTORY", str(vectorstore)), \
+         patch.object(cli, "EmbeddingManager", return_value=FailingEmbedder()), \
+         pytest.raises(RuntimeError, match="embedding boom"):
+        cli.index_documents()
+
+    after_count = VectorStoreManager(persist_directory=str(vectorstore)).get_collection_count()
+    assert after_count == before_count
+
+
+@pytest.mark.regression
+def test_reg_document_service_cleans_stale_staging_and_validates_bytes(tmp_dirs, det_embedder, pdf_paths):
+    from io import BytesIO
+    from unittest.mock import patch
+    from services.document_service import DocumentService, MAX_PDF_BYTES
+
+    uploads, vectorstore = tmp_dirs
+    stale = uploads / ".staging_crashed.pdf"
+    stale.write_bytes(b"leftover")
+    with patch("services.document_service.EmbeddingManager", return_value=det_embedder):
+        svc = DocumentService(str(uploads), str(vectorstore))
+    assert not stale.exists()
+
+    # Non-PDF bytes & oversized PDF rejected at DocumentService layer
+    bad_magic = BytesIO(b"hello not a pdf")
+    bad_magic.name = "fake.pdf"
+    with pytest.raises(ValueError, match="valid PDF"):
+        svc.process_uploaded_file(bad_magic)
+
+    oversized = BytesIO(b"%PDF-1.4" + b"0" * MAX_PDF_BYTES)
+    oversized.name = "huge.pdf"
+    with pytest.raises(ValueError, match="25 MiB"):
+        svc.process_uploaded_file(oversized)
+
+    # save_uploaded_file saves once and rejects collision without overwriting
+    valid = pdf_paths["valid_single_page.pdf"].read_bytes()
+    u1 = BytesIO(valid)
+    u1.name = "saved.pdf"
+    saved_path, digest = svc.save_uploaded_file(u1)
+    assert saved_path.exists() and len(digest) == 64
+    u2 = BytesIO(valid)
+    u2.name = "saved.pdf"
+    with pytest.raises(FileExistsError):
+        svc.save_uploaded_file(u2)
+
+
+@pytest.mark.regression
+def test_reg_api_surfaces_specific_scanned_and_encrypted_pdf_messages(isolated_api_client, pdf_paths):
+    client, *_ = isolated_api_client
+    r_enc = client.post("/api/documents/upload", files=[("files", ("enc.pdf", pdf_paths["password_encrypted.pdf"].read_bytes(), "application/pdf"))])
+    assert "password-protected" in r_enc.json()["results"][0]["message"]
+    r_scan = client.post("/api/documents/upload", files=[("files", ("scan.pdf", pdf_paths["image_only_scanned.pdf"].read_bytes(), "application/pdf"))])
+    assert "scanned or image-only" in r_scan.json()["results"][0]["message"]

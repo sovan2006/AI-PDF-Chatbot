@@ -64,6 +64,53 @@ class TestLLMManager:
                 mgr.generate_response("Prompt")
             assert gen_mock.call_count == 1
 
+    def test_auth_error_never_retries_and_masks_secret(self, monkeypatch):
+        secret = "fake-secret-key-99887766"
+        monkeypatch.setenv("GOOGLE_API_KEY", secret)
+        gen_mock = Mock(side_effect=RuntimeError(f"401 API_KEY_INVALID for {secret}"))
+        fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=gen_mock))
+        with patch("services.llm_manager.genai.Client", return_value=fake_client):
+            mgr = LLMManager(max_retries=2)
+            with pytest.raises(RuntimeError, match="invalid_api_key") as exc_info:
+                mgr.generate_response("Prompt")
+            assert secret not in str(exc_info.value)
+            assert gen_mock.call_count == 1
+
+    def test_resource_exhausted_retries_and_cost_summary(self, monkeypatch):
+        monkeypatch.setenv("GOOGLE_API_KEY", "fake-qa-key-not-real")
+        monkeypatch.setenv("DOCUMIND_INPUT_COST_PER_1M", "0.10")
+        monkeypatch.setenv("DOCUMIND_OUTPUT_COST_PER_1M", "0.40")
+        usage = SimpleNamespace(prompt_token_count=1000, candidates_token_count=500, total_token_count=1500)
+        gen_mock = Mock(side_effect=[
+            RuntimeError("429 RESOURCE_EXHAUSTED"),
+            SimpleNamespace(text="Recovered answer.", usage_metadata=usage),
+        ])
+        fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=gen_mock))
+        with patch("services.llm_manager.genai.Client", return_value=fake_client), \
+             patch("services.llm_manager.time.sleep"):
+            mgr = LLMManager(max_retries=2)
+            assert mgr.generate_response("Prompt") == "Recovered answer."
+            summary = mgr.get_usage_summary()
+            assert summary["requests"] == 1
+            assert summary["total_tokens"] == 1500
+            assert summary["estimated_cost_usd"] == pytest.approx(0.0003)
+
+    def test_safety_blocked_candidate_handled_cleanly(self, monkeypatch):
+        monkeypatch.setenv("GOOGLE_API_KEY", "fake-qa-key-not-real")
+
+        class BlockedResponse:
+            usage_metadata = None
+
+            @property
+            def text(self):
+                raise ValueError("Response candidate blocked by safety filters")
+
+        fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=Mock(return_value=BlockedResponse())))
+        with patch("services.llm_manager.genai.Client", return_value=fake_client):
+            mgr = LLMManager()
+            out = mgr.generate_response("Prompt")
+            assert "safety policies" in out
+
     @pytest.mark.live
     def test_live_gemini_generation_skipped_without_approval(self):
         pytest.skip("NOT RUN: Live Gemini API calls require approved GOOGLE_API_KEY and budget.")
