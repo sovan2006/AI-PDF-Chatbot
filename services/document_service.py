@@ -13,6 +13,7 @@ from rag.embedding_manager import EmbeddingManager
 from rag.text_cleaner import clean_documents
 from rag.text_splitter import split_documents
 from rag.vector_store import VectorStoreManager
+from services.filename import validate_filename
 
 log = logging.getLogger(__name__)
 
@@ -77,9 +78,15 @@ class DocumentService:
     def _validate_upload(self, uploaded_file: Any) -> tuple[str, bytes, str]:
         if uploaded_file is None:
             raise ValueError("Uploaded file cannot be None.")
-        filename = Path(str(uploaded_file.name).replace("\\", "/")).name
-        if not filename or not filename.lower().endswith(".pdf"):
-            raise ValueError("Only PDF files are supported.")
+        raw_name = getattr(uploaded_file, "name", None)
+        filename = validate_filename(raw_name)
+        if not filename:
+            raise ValueError(
+                "Invalid PDF filename. Only valid .pdf filenames without control or unsafe characters are supported."
+            )
+        target_parent = (self.upload_directory / filename).parent.resolve()
+        if target_parent != self.upload_directory:
+            raise ValueError("Invalid PDF filename path.")
         file_bytes = uploaded_file.getvalue()
         if not file_bytes:
             raise ValueError("Uploaded PDF is empty.")

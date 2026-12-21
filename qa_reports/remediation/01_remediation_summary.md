@@ -17,7 +17,7 @@
 | Hybrid Doc Recall@5 / MRR (`t=0.0`) | 96.00% / 0.9278 | **98.67% / 0.9627** | **+2.67pp / +0.0349** |
 | Hybrid Page Recall@5 (`t=0.0`) | 94.67% | **96.00%** | **+1.33pp** (beats Dense 94.67%) |
 | Unanswerable abstention (`t=0.35`) | 0 / 15 (0%) | **8 / 15 (53.3%)** | +8 abstentions (R@5 trade-off: 88.0%) |
-| BM25 1,000-chunk query latency P50 | 34.60 ms | **1.45 ms** | **16.4x faster** |
+| BM25 1,000-chunk query latency P50 | 33.08 ms | **1.45 ms** | **22.8x faster** |
 | Chat `c1` mocked-LLM throughput / P50 | 19.79 RPS / 49.46 ms | **40.18 RPS / 11.88 ms** | +103% |
 | Chat `c50` mocked-LLM throughput / errors | 21.84 RPS / 0 | **105.03 RPS / 0** | Global lock removed |
 | Dark-mode code block contrast (WCAG 2.2 AA) | **1.01:1 (FAIL)** | **15.19:1 (PASS)** | **16/16 pairs PASS** |

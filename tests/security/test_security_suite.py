@@ -65,6 +65,47 @@ class TestInputAndFileSecurity:
         assert client.get(f"/api/documents/{doc_id}/file").status_code == 401
         assert client.get(f"/api/documents/{doc_id}/file", headers=hdr).status_code == 200
 
+    @pytest.mark.parametrize("bad_name", [
+        "<img src=x onerror=alert(1)>.pdf",
+        "file%3Cscript%3E.pdf",
+        "bad%0Aname.pdf",
+        "CON.pdf",
+        "CON .pdf",
+        "foo:bar.pdf",
+        "..",
+        "valid.txt",
+    ])
+    def test_unsafe_filenames_rejected_at_api_and_service_layers(self, isolated_api_client, pdf_paths, bad_name):
+        from io import BytesIO
+
+        client, doc_svc, *_ = isolated_api_client
+        data = pdf_paths["valid_single_page.pdf"].read_bytes()
+
+        # API layer rejection
+        r = client.post("/api/documents/upload", files=[("files", (bad_name, data, "application/pdf"))])
+        assert r.status_code == 200
+        assert r.json()["results"][0]["status"] == "failed"
+
+        # Direct DocumentService layer rejection (Streamlit bypass defense-in-depth)
+        upload = BytesIO(data)
+        upload.name = bad_name
+        with pytest.raises(ValueError, match="Invalid PDF filename"):
+            doc_svc.process_uploaded_file(upload)
+
+    def test_valid_unicode_and_special_filenames_accepted_by_service(self, isolated_api_client, pdf_paths):
+        from io import BytesIO
+
+        _, doc_svc, *_ = isolated_api_client
+        for key, name in [
+            ("valid_single_page.pdf", "unicode_café_résumé.pdf"),
+            ("research_transformer.pdf", "special_a#b&c(1) [test].pdf"),
+        ]:
+            upload = BytesIO(pdf_paths[key].read_bytes())
+            upload.name = name
+            res = doc_svc.process_uploaded_file(upload)
+            assert res["status"] == "indexed"
+            assert res["filename"] == name
+
 
 class TestPromptInjectionAndLogging:
     def test_indirect_prompt_injection_fenced_in_untrusted_tags(self, isolated_api_client, pdf_paths):

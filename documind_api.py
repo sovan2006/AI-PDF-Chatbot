@@ -11,7 +11,6 @@ from functools import cached_property
 from pathlib import Path
 from threading import BoundedSemaphore, Lock, RLock
 from typing import Annotated
-from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -27,13 +26,10 @@ from config import (
     UPLOAD_DIRECTORY,
     VECTORSTORE_DIRECTORY,
 )
+from services.filename import validate_filename
 
 MAX_PDF = 25 * 1024 * 1024
 MAX_FILES = 10
-_WINDOWS_RESERVED = frozenset(
-    {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
-)
-_SAFE_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 log = logging.getLogger(__name__)
 store_lock = RLock()
@@ -176,36 +172,6 @@ async def unexpected_error(_request, error):
 
 def document_id(source):
     return hashlib.sha256(source.encode()).hexdigest()
-
-
-def validate_filename(raw_name: str | None) -> str | None:
-    """Validate and reject traversal, encoded control chars, and reserved filenames."""
-    raw = raw_name or ""
-    decoded = raw
-    for _ in range(3):
-        nxt = unquote(decoded)
-        if nxt == decoded:
-            break
-        decoded = nxt
-
-    if _SAFE_CONTROL_RE.search(raw) or _SAFE_CONTROL_RE.search(decoded):
-        return None
-    if "\\" in decoded or "/" in decoded:
-        # Strip leading directory prefix only from raw client-sent path; reject traversal inside decoded name
-        pass
-    name = Path(raw.replace("\\", "/")).name
-    decoded_name = Path(decoded.replace("\\", "/")).name
-    if not name or name != decoded_name:
-        if _SAFE_CONTROL_RE.search(decoded_name):
-            return None
-        name = decoded_name
-    if name in (".", "..") or len(name) > 200 or not name.lower().endswith(".pdf"):
-        return None
-    if _SAFE_CONTROL_RE.search(name):
-        return None
-    if Path(name).stem.upper() in _WINDOWS_RESERVED:
-        return None
-    return name
 
 
 class Services:

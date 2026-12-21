@@ -170,7 +170,7 @@ if process_button:
                     st.divider()
             st.rerun()
         except Exception as error:
-            st.error(f"Document processing failed: {error}")
+            st.error(f"Document processing failed: {html.escape(str(error))}")
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -211,4 +211,4 @@ if question:
             render_sources(sources)
         st.session_state.messages.append({"role": "assistant", "content": answer, "sources": sources})
     except Exception as error:
-        st.error(f"Failed to generate answer: {error}")
+        st.error(f"Failed to generate answer: {html.escape(str(error))}")
