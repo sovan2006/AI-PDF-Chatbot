@@ -1,0 +1,105 @@
+import json
+import time
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.v1.health import router as health_router
+from app.core.config import Settings
+from app.core.logging import configure_logging
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    logger = configure_logging(settings.log_level)
+
+    docs_enabled = settings.environment != "production"
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description="Intelligent Document Knowledge Assistant API",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
+
+    app.state.settings = settings
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
+
+    @app.middleware("http")
+    async def request_middleware(request: Request, call_next):
+        request_id = str(uuid4())
+        request.state.request_id = request_id
+        started_at = time.perf_counter()
+
+        try:
+            response = await call_next(request)
+
+        except Exception as exc:
+            logger.error(
+                "request_failed request_id=%s error_type=%s",
+                request_id,
+                type(exc).__name__,
+            )
+
+            response = JSONResponse(
+                status_code=500,
+                content={
+                    "error": {
+                        "code": "INTERNAL_SERVER_ERROR",
+                        "message": "An unexpected error occurred.",
+                        "request_id": request_id,
+                    }
+                },
+            )
+
+        duration_ms = round(
+            (time.perf_counter() - started_at) * 1000,
+            2,
+        )
+
+        response.headers["X-Request-ID"] = request_id
+
+        route = request.scope.get("route")
+
+        logger.info(
+            json.dumps(
+                {
+                    "request_id": request_id,
+                    "method": request.method,
+                    "route": getattr(route, "path", "unmatched"),
+                    "status": response.status_code,
+                    "duration_ms": duration_ms,
+                }
+            )
+        )
+
+        return response
+
+    @app.get("/", tags=["General"])
+    def root():
+        return {
+            "message": "Welcome to DocuMind AI",
+            "version": settings.app_version,
+            "status": "online",
+        }
+
+    app.include_router(
+        health_router,
+        prefix="/api/v1",
+    )
+
+    return app
+
+
+app = create_app()
