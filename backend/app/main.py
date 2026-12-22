@@ -8,17 +8,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
+from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
+from app.api.v1.workspaces import router as workspace_router
 from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.db.session import build_engine, build_session_factory
 from app.db.settings import DatabaseSettings
+from app.security.jwt import JWTVerifier
+from app.security.settings import AuthSettings
 
 
 def create_app(
     settings: Settings | None = None,
     *,
     database_engine: Engine | None = None,
+    auth_verifier: JWTVerifier | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     logger = configure_logging(settings.log_level)
@@ -34,6 +39,16 @@ def create_app(
         try:
             application.state.database_engine = engine
             application.state.session_factory = build_session_factory(engine)
+            verifier = auth_verifier
+
+            if verifier is None and (
+                settings.auth_enabled
+                or settings.environment in {"staging", "production"}
+            ):
+                verifier = JWTVerifier(AuthSettings())
+
+            application.state.auth_verifier = verifier
+
             yield
         finally:
             engine.dispose()
@@ -122,6 +137,9 @@ def create_app(
         health_router,
         prefix="/api/v1",
     )
+
+    app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(workspace_router, prefix="/api/v1")
 
     return app
 

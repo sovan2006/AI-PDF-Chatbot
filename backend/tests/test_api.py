@@ -7,6 +7,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings
 from app.main import create_app
+from app.security.jwt import JWTVerifier
 
 
 @pytest.fixture
@@ -102,6 +103,7 @@ def test_production_docs_disabled(database_engine):
             _env_file=None,
         ),
         database_engine=database_engine,
+        auth_verifier=MagicMock(spec=JWTVerifier),
     )
 
     with TestClient(application) as client:
