@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response, status
 
+from app.db.health import database_is_ready
 from app.schemas.health import HealthResponse, ReadinessResponse
 
 router = APIRouter(tags=["Health"])
@@ -15,8 +16,25 @@ def health(request: Request) -> HealthResponse:
     )
 
 
-@router.get("/ready", response_model=ReadinessResponse)
-def readiness() -> ReadinessResponse:
+@router.get(
+    "/ready",
+    response_model=ReadinessResponse,
+    responses={503: {"model": ReadinessResponse}},
+)
+def readiness(
+    request: Request,
+    response: Response,
+) -> ReadinessResponse:
+    engine = request.app.state.database_engine
+    database_ready = database_is_ready(engine)
+
+    if not database_ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
     return ReadinessResponse(
-        checks={"application": True},
+        status="ready" if database_ready else "not_ready",
+        checks={
+            "application": True,
+            "database": database_ready,
+        },
     )

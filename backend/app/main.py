@@ -1,23 +1,47 @@
 import json
 import time
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.engine import Engine
 
 from app.api.v1.health import router as health_router
 from app.core.config import Settings
 from app.core.logging import configure_logging
+from app.db.session import build_engine, build_session_factory
+from app.db.settings import DatabaseSettings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    database_engine: Engine | None = None,
+) -> FastAPI:
     settings = settings or Settings()
     logger = configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        engine = (
+            database_engine
+            if database_engine is not None
+            else build_engine(DatabaseSettings())
+        )
+
+        try:
+            application.state.database_engine = engine
+            application.state.session_factory = build_session_factory(engine)
+            yield
+        finally:
+            engine.dispose()
 
     docs_enabled = settings.environment != "production"
 
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.app_name,
         version=settings.app_version,
         description="Intelligent Document Knowledge Assistant API",

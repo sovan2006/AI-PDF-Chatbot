@@ -12,6 +12,7 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     defaults:
       run:
@@ -20,11 +21,15 @@ jobs:
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -40,9 +45,66 @@ jobs:
       - name: Formatting validation
         run: ruff format --check .
 
-      - name: Automated testing
+      - name: Generate temporary database configuration
+        working-directory: .
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from secrets import token_hex
+
+          admin = token_hex(24)
+          app = token_hex(24)
+          migrator = token_hex(24)
+
+          root_env = Path(".env")
+          backend_env = Path("backend/.env")
+
+          root_env.write_text(
+              f"DOCUMIND_POSTGRES_PASSWORD={admin}\n"
+              f"DOCUMIND_APP_PASSWORD={app}\n"
+              f"DOCUMIND_MIGRATOR_PASSWORD={migrator}\n"
+          )
+
+          prefix = "postgresql+psycopg://"
+          host = "@127.0.0.1:5433/documind"
+
+          backend_env.write_text(
+              "DOCUMIND_ENVIRONMENT=testing\n"
+              f"DOCUMIND_DATABASE_URL={prefix}documind_app:{app}{host}\n"
+              f"DOCUMIND_MIGRATION_DATABASE_URL={prefix}documind_migrator:{migrator}{host}\n"
+          )
+
+          root_env.chmod(0o600)
+          backend_env.chmod(0o600)
+          PY
+
+      - name: Start PostgreSQL and pgvector
+        working-directory: .
+        run: |
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 120
+
+      - name: Validate database migrations
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
+
+      - name: Automated unit and integration tests
+        env:
+          DOCUMIND_RUN_DB_TESTS: "1"
         run: |
           python -m pytest -v \
             --cov=app \
             --cov-report=term-missing \
             --cov-fail-under=85
+
+      - name: Clean up temporary database
+        if: always()
+        working-directory: .
+        run: |
+          if [ -f .env ]; then
+            docker compose down --volumes --remove-orphans
+          fi

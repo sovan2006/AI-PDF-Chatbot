@@ -1,18 +1,32 @@
+from unittest.mock import MagicMock
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings
 from app.main import create_app
 
 
 @pytest.fixture
-def application():
+def database_engine():
+    engine = MagicMock(spec=Engine)
+
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.execute.return_value.scalar_one.return_value = 1
+
+    return engine
+
+
+@pytest.fixture
+def application(database_engine):
     settings = Settings(
         environment="testing",
         cors_origins=["http://localhost:5173"],
         _env_file=None,
     )
-    return create_app(settings)
+    return create_app(settings, database_engine=database_engine)
 
 
 @pytest.fixture
@@ -36,7 +50,10 @@ def test_health(client):
 def test_readiness(client):
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
-    assert response.json()["checks"]["application"] is True
+    assert response.json()["checks"] == {
+        "application": True,
+        "database": True,
+    }
 
 
 def test_swagger(client):
@@ -78,14 +95,49 @@ def test_cors(client):
     assert response.headers["access-control-allow-origin"] == ("http://localhost:5173")
 
 
-def test_production_docs_disabled():
+def test_production_docs_disabled(database_engine):
     application = create_app(
         Settings(
             environment="production",
             _env_file=None,
-        )
+        ),
+        database_engine=database_engine,
     )
 
     with TestClient(application) as client:
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404
+
+
+def test_database_unavailable(client, database_engine):
+    database_engine.connect.side_effect = OperationalError(
+        "SELECT 1",
+        {},
+        Exception("private database information"),
+    )
+
+    response = client.get("/api/v1/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "not_ready",
+        "checks": {
+            "application": True,
+            "database": False,
+        },
+    }
+
+    assert "private database information" not in response.text
+
+    health_response = client.get("/api/v1/health")
+    assert health_response.status_code == 200
+
+
+def test_database_pool_disposed_on_shutdown(
+    application,
+    database_engine,
+):
+    with TestClient(application):
+        database_engine.dispose.assert_not_called()
+
+    database_engine.dispose.assert_called_once()

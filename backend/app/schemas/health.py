@@ -10,5 +10,5 @@ class HealthResponse(BaseModel):
 
 
 class ReadinessResponse(BaseModel):
-    status: Literal["ready"] = "ready"
+    status: Literal["ready", "not_ready"] = "ready"
     checks: dict[str, bool]
