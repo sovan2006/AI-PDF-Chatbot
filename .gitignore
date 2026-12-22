@@ -1,17 +1,32 @@
+
+# Python
+__pycache__/
+*.py[cod]
 .venv/
+venv/
+*.egg-info/
+
+# Environment and secrets
 .env
 .env.*
 !.env.example
-__pycache__/
-*.pyc
-*.log
-data/
+*.pem
+*.key
+
+# Testing
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+dist/
+
+# Runtime
 uploads/
 vectorstore/
-node_modules/
-frontend/dist/
-frontend/build/
-*.tsbuildinfo
-.netlify/
+*.log
+
+# macOS
 .DS_Store
-.agents/skills/developing-with-streamlit/

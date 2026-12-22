@@ -1,2 +1,0 @@
-# Backwards-compatible alias for production FastAPI + RAG dependencies.
--r requirements.txt
