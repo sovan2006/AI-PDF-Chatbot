@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = Field(default_factory=list)
 
+    auth_enabled: bool = False
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_prefix="DOCUMIND_",
