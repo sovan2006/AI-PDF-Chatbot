@@ -99,7 +99,11 @@ jobs:
           python -m pytest -v \
             --cov=app \
             --cov-report=term-missing \
-            --cov-fail-under=85
+            --cov-fail-under=85 --tb=no
+
+      - name: Document reconciliation dry-run
+        run: |
+          python -m app.maintenance.reconcile --limit 100
 
       - name: Clean up temporary database
         if: always()
