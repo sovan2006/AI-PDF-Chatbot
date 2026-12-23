@@ -2631,6 +2631,17 @@ def make_reconciliation_target(
         assert document is not None
 
         document.status = status
+
+        if status == "pending":
+            from app.db.models.ingestion_job import IngestionJob
+
+            job = session.scalar(
+                select(IngestionJob).where(IngestionJob.document_id == document.id)
+            )
+
+            if job is not None:
+                session.delete(job)
+
         document.updated_at = datetime.now(timezone.utc) - timedelta(
             minutes=age_minutes
         )
@@ -2967,3 +2978,457 @@ def test_reconciliation_changed_record(document_api_client):
     )
 
     assert metadata.json()["status"] == "failed"
+
+
+@pytest.fixture
+def ingestion_test_document(session, identity):
+    from hashlib import sha256
+
+    from app.storage.base import document_storage_key
+
+    user, workspace = identity
+
+    document_id = uuid4()
+
+    document = Document(
+        id=document_id,
+        workspace_id=workspace.id,
+        uploaded_by=user.id,
+        original_filename="ingestion-test.pdf",
+        content_type="application/pdf",
+        size_bytes=1024,
+        sha256=sha256(document_id.bytes).hexdigest(),
+        storage_key=document_storage_key(
+            workspace.id,
+            document_id,
+        ),
+        status="stored",
+    )
+
+    session.add(document)
+    session.flush()
+
+    return document
+
+
+def test_ingestion_job_defaults(
+    session,
+    ingestion_test_document,
+):
+    from app.db.models import IngestionJob
+
+    job = IngestionJob(
+        document_id=ingestion_test_document.id,
+    )
+
+    session.add(job)
+    session.flush()
+
+    assert job.id is not None
+    assert job.status == "queued"
+    assert job.attempts == 0
+    assert job.max_attempts == 3
+    assert job.available_at is not None
+    assert job.lease_token is None
+    assert job.lease_expires_at is None
+    assert job.finished_at is None
+
+
+def test_ingestion_job_running(
+    session,
+    ingestion_test_document,
+):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db.models import IngestionJob
+
+    job = IngestionJob(
+        document_id=ingestion_test_document.id,
+        status="running",
+        attempts=1,
+        lease_token=uuid4(),
+        lease_expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
+
+    session.add(job)
+    session.flush()
+
+    assert job.status == "running"
+    assert job.lease_token is not None
+
+
+@pytest.mark.parametrize(
+    ("status", "error_code"),
+    [
+        ("succeeded", None),
+        ("failed", "EXTRACTION_FAILED"),
+    ],
+)
+def test_ingestion_job_terminal_states(
+    session,
+    ingestion_test_document,
+    status,
+    error_code,
+):
+    from datetime import datetime, timezone
+
+    from app.db.models import IngestionJob
+
+    job = IngestionJob(
+        document_id=ingestion_test_document.id,
+        status=status,
+        attempts=1,
+        finished_at=datetime.now(timezone.utc),
+        last_error_code=error_code,
+    )
+
+    session.add(job)
+    session.flush()
+
+    assert job.status == status
+    assert job.finished_at is not None
+    assert job.last_error_code == error_code
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "invalid_status",
+        "negative_attempts",
+        "invalid_max_attempts",
+        "excessive_attempts",
+        "exhausted_queued_job",
+        "missing_running_lease",
+        "queued_with_lease",
+        "succeeded_without_timestamp",
+        "failed_without_error",
+        "invalid_error_code",
+    ],
+)
+def test_ingestion_job_invalid_state_rejected(
+    session,
+    ingestion_test_document,
+    case,
+):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db.models import IngestionJob
+
+    now = datetime.now(timezone.utc)
+
+    cases = {
+        "invalid_status": {
+            "status": "unknown",
+        },
+        "negative_attempts": {
+            "attempts": -1,
+        },
+        "invalid_max_attempts": {
+            "max_attempts": 0,
+        },
+        "excessive_attempts": {
+            "attempts": 4,
+            "max_attempts": 3,
+        },
+        "exhausted_queued_job": {
+            "attempts": 3,
+            "max_attempts": 3,
+        },
+        "missing_running_lease": {
+            "status": "running",
+            "attempts": 1,
+        },
+        "queued_with_lease": {
+            "lease_token": uuid4(),
+            "lease_expires_at": now + timedelta(minutes=5),
+        },
+        "succeeded_without_timestamp": {
+            "status": "succeeded",
+            "attempts": 1,
+        },
+        "failed_without_error": {
+            "status": "failed",
+            "attempts": 1,
+            "finished_at": now,
+        },
+        "invalid_error_code": {
+            "last_error_code": "invalid error text",
+        },
+    }
+
+    with pytest.raises(IntegrityError):
+        with session.begin_nested():
+            job = IngestionJob(
+                document_id=ingestion_test_document.id,
+                **cases[case],
+            )
+
+            session.add(job)
+            session.flush()
+
+
+def test_ingestion_job_duplicate_rejected(
+    session,
+    ingestion_test_document,
+):
+    from app.db.models import IngestionJob
+
+    session.add(
+        IngestionJob(
+            document_id=ingestion_test_document.id,
+        )
+    )
+
+    session.flush()
+
+    with pytest.raises(IntegrityError):
+        with session.begin_nested():
+            session.add(
+                IngestionJob(
+                    document_id=ingestion_test_document.id,
+                )
+            )
+
+            session.flush()
+
+
+def test_ingestion_job_foreign_key(
+    session,
+):
+    from app.db.models import IngestionJob
+
+    with pytest.raises(IntegrityError):
+        with session.begin_nested():
+            session.add(
+                IngestionJob(
+                    document_id=uuid4(),
+                )
+            )
+
+            session.flush()
+
+
+def test_ingestion_job_document_delete_cascade(
+    session,
+    ingestion_test_document,
+):
+    from app.db.models import IngestionJob
+
+    job = IngestionJob(
+        document_id=ingestion_test_document.id,
+    )
+
+    session.add(job)
+    session.flush()
+
+    job_id = job.id
+
+    session.delete(ingestion_test_document)
+    session.flush()
+    session.expire_all()
+
+    assert session.get(IngestionJob, job_id) is None
+
+
+def test_upload_creates_ingestion_job(document_api_client):
+    from uuid import UUID
+
+    from app.db.models.ingestion_job import IngestionJob
+
+    client, _ = document_api_client
+
+    workspace_id, document_id, pdf = create_download_target(client)
+
+    factory = client.app.state.session_factory
+
+    with factory() as session:
+        job = session.scalars(
+            select(IngestionJob).where(
+                IngestionJob.document_id == UUID(str(document_id))
+            )
+        ).one()
+
+        assert job.status == "queued"
+        assert job.attempts == 0
+        assert job.max_attempts == 3
+
+    duplicate = upload_test_pdf(
+        client,
+        workspace_id,
+        pdf,
+    )
+
+    assert duplicate.status_code == 409
+
+    with factory() as session:
+        jobs = session.scalars(
+            select(IngestionJob).where(
+                IngestionJob.document_id == UUID(str(document_id))
+            )
+        ).all()
+
+        assert len(jobs) == 1
+
+
+def test_upload_queue_failure_rolls_back(
+    document_api_client,
+    monkeypatch,
+):
+    from datetime import timedelta
+    from uuid import UUID
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app.db.models.ingestion_job import IngestionJob
+    from app.services import documents
+    from app.services.ingestion_queue import database_now
+
+    client, _ = document_api_client
+
+    bootstrap_test_user(client)
+
+    workspace = create_test_workspace(
+        client,
+        "Atomic Queue Rollback",
+    )
+
+    workspace_id = UUID(workspace["id"])
+
+    original_enqueue = documents.enqueue_job
+
+    def fail_enqueue(session, document_id):
+        original_enqueue(session, document_id)
+        raise SQLAlchemyError("Simulated enqueue failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            documents,
+            "enqueue_job",
+            fail_enqueue,
+        )
+
+        response = upload_test_pdf(
+            client,
+            workspace["id"],
+            make_test_pdf(),
+        )
+
+    assert response.status_code == 503
+    assert "Simulated enqueue failure" not in response.text
+
+    factory = client.app.state.session_factory
+
+    with factory.begin() as session:
+        document = session.scalars(
+            select(Document).where(Document.workspace_id == workspace_id)
+        ).one()
+
+        assert document.status == "pending"
+
+        document_id = document.id
+
+        job = session.scalar(
+            select(IngestionJob).where(IngestionJob.document_id == document_id)
+        )
+
+        assert job is None
+
+        document.updated_at = database_now(session) - timedelta(hours=2)
+
+    results = run_reconciliation(
+        client,
+        workspace_id,
+    )
+
+    assert len(results) == 1
+    assert results[0].action == "restored"
+
+    with factory() as session:
+        document = session.get(Document, document_id)
+
+        assert document.status == "stored"
+
+        job = session.scalars(
+            select(IngestionJob).where(IngestionJob.document_id == document_id)
+        ).one()
+
+        assert job.status == "queued"
+
+
+def test_reconciliation_queue_failure_rolls_back(
+    document_api_client,
+    monkeypatch,
+):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app.db.models.ingestion_job import IngestionJob
+    from app.services import reconciliation
+
+    client, _ = document_api_client
+
+    workspace_id, document_id, _ = make_reconciliation_target(client)
+
+    original_enqueue = reconciliation.enqueue_job
+
+    def fail_enqueue(session, document_id):
+        original_enqueue(session, document_id)
+        raise SQLAlchemyError("Simulated enqueue failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            reconciliation,
+            "enqueue_job",
+            fail_enqueue,
+        )
+
+        results = run_reconciliation(
+            client,
+            workspace_id,
+        )
+
+    assert len(results) == 1
+    assert results[0].action == "deferred"
+
+    factory = client.app.state.session_factory
+
+    with factory() as session:
+        document = session.get(Document, document_id)
+
+        assert document.status == "pending"
+
+        job = session.scalar(
+            select(IngestionJob).where(IngestionJob.document_id == document_id)
+        )
+
+        assert job is None
+
+
+def test_document_delete_cascades_ingestion_job(
+    document_api_client,
+):
+    from uuid import UUID
+
+    from app.db.models.ingestion_job import IngestionJob
+
+    client, _ = document_api_client
+
+    workspace_id, document_id, _ = create_download_target(client)
+
+    factory = client.app.state.session_factory
+
+    with factory() as session:
+        job_id = session.scalars(
+            select(IngestionJob.id).where(
+                IngestionJob.document_id == UUID(str(document_id))
+            )
+        ).one()
+
+    response = client.delete(
+        f"{WORKSPACE_URL}/{workspace_id}/documents/{document_id}",
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 204
+
+    with factory() as session:
+        assert session.get(IngestionJob, job_id) is None

@@ -11,6 +11,7 @@ from app.documents.validation import PreparedPDF
 from app.schemas.document import DocumentResponse, DocumentSort, DocumentStatus
 from app.security.permissions import WorkspacePermission
 from app.security.workspace_access import authorize_workspace
+from app.services.ingestion_queue import enqueue_job, lock_document
 from app.storage.base import (
     DocumentStorage,
     StorageError,
@@ -114,7 +115,7 @@ def store_document(
 
     try:
         with session_factory.begin() as session:
-            document = session.get(Document, document_id)
+            document = lock_document(session, document_id)
 
             if document is None or document.status != "pending":
                 raise HTTPException(
@@ -125,6 +126,7 @@ def store_document(
             document.status = "stored"
 
             session.flush()
+            enqueue_job(session, document.id)
             session.refresh(document)
 
             result = DocumentResponse.model_validate(document)
