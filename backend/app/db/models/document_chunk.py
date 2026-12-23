@@ -21,6 +21,12 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
     __table_args__ = (
+        UniqueConstraint(
+            "document_id",
+            "chunk_index",
+            "sha256",
+            name="uq_document_chunks_embedding_source",
+        ),
         ForeignKeyConstraint(
             ["document_id", "page_number"],
             [
