@@ -13,6 +13,7 @@ from app.documents.download import (
     DownloadTicket,
     verify_document,
 )
+from app.services.ingestion_queue import enqueue_job
 from app.storage.base import (
     DocumentStorage,
     StorageError,
@@ -118,6 +119,10 @@ def transition_candidate(
             session.delete(document)
         else:
             document.status = new_status
+
+            if new_status == "stored":
+                session.flush()
+                enqueue_job(session, document.id)
 
         return True
 
