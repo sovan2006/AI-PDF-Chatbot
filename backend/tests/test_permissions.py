@@ -16,6 +16,7 @@ from app.security.permissions import WorkspacePermission, has_permission
                 "members:manage",
                 "documents:read",
                 "documents:upload",
+                "documents:delete",
             },
         ),
         (
@@ -26,6 +27,7 @@ from app.security.permissions import WorkspacePermission, has_permission
                 "members:view",
                 "documents:read",
                 "documents:upload",
+                "documents:delete",
             },
         ),
         (

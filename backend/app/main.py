@@ -1,14 +1,18 @@
+import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
+from threading import BoundedSemaphore
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
+from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.documents import router as document_router
 from app.api.v1.health import router as health_router
 from app.api.v1.workspaces import router as workspace_router
 from app.core.config import Settings
@@ -17,6 +21,8 @@ from app.db.session import build_engine, build_session_factory
 from app.db.settings import DatabaseSettings
 from app.security.jwt import JWTVerifier
 from app.security.settings import AuthSettings
+from app.storage.factory import build_storage
+from app.storage.settings import StorageSettings
 
 
 def create_app(
@@ -49,6 +55,23 @@ def create_app(
 
             application.state.auth_verifier = verifier
 
+            storage_settings = (
+                StorageSettings(_env_file=None)
+                if settings.environment == "testing"
+                else StorageSettings()
+            )
+
+            application.state.storage_settings = storage_settings
+            application.state.upload_slots = asyncio.Semaphore(4)
+            application.state.download_slots = BoundedSemaphore(4)
+            application.state.document_storage = None
+
+            if settings.environment == "development":
+                application.state.document_storage = await run_in_threadpool(
+                    build_storage,
+                    storage_settings,
+                )
+
             yield
         finally:
             engine.dispose()
@@ -73,6 +96,7 @@ def create_app(
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "Authorization"],
+        expose_headers=["Content-Disposition", "X-Request-ID"],
     )
 
     @app.middleware("http")
@@ -140,6 +164,7 @@ def create_app(
 
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(workspace_router, prefix="/api/v1")
+    app.include_router(document_router, prefix="/api/v1")
 
     return app
 

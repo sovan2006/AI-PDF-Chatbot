@@ -11,6 +11,7 @@ class WorkspacePermission(StrEnum):
     MANAGE_MEMBERS = "members:manage"
     READ_DOCUMENTS = "documents:read"
     UPLOAD_DOCUMENTS = "documents:upload"
+    DELETE_DOCUMENTS = "documents:delete"
 
 
 ROLE_PERMISSIONS = {
@@ -23,6 +24,7 @@ ROLE_PERMISSIONS = {
             WorkspacePermission.MANAGE_MEMBERS,
             WorkspacePermission.READ_DOCUMENTS,
             WorkspacePermission.UPLOAD_DOCUMENTS,
+            WorkspacePermission.DELETE_DOCUMENTS,
         }
     ),
     WorkspaceRole.ADMIN: frozenset(
@@ -32,6 +34,7 @@ ROLE_PERMISSIONS = {
             WorkspacePermission.VIEW_MEMBERS,
             WorkspacePermission.READ_DOCUMENTS,
             WorkspacePermission.UPLOAD_DOCUMENTS,
+            WorkspacePermission.DELETE_DOCUMENTS,
         }
     ),
     WorkspaceRole.MEMBER: frozenset(
