@@ -14,11 +14,16 @@ from starlette.concurrency import run_in_threadpool
 from app.api.v1.auth import router as auth_router
 from app.api.v1.documents import router as document_router
 from app.api.v1.health import router as health_router
+from app.api.v1.retrieval import router as retrieval_router
 from app.api.v1.workspaces import router as workspace_router
 from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.db.session import build_engine, build_session_factory
 from app.db.settings import DatabaseSettings
+from app.embeddings.settings import EmbeddingSettings
+from app.retrieval.hybrid import HybridRetriever
+from app.retrieval.query import QueryEmbedder
+from app.retrieval.settings import RetrievalSettings
 from app.security.jwt import JWTVerifier
 from app.security.settings import AuthSettings
 from app.storage.factory import build_storage
@@ -30,6 +35,7 @@ def create_app(
     *,
     database_engine: Engine | None = None,
     auth_verifier: JWTVerifier | None = None,
+    retrieval_settings: RetrievalSettings | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     logger = configure_logging(settings.log_level)
@@ -54,6 +60,38 @@ def create_app(
                 verifier = JWTVerifier(AuthSettings())
 
             application.state.auth_verifier = verifier
+
+            configured_retrieval = retrieval_settings
+
+            if configured_retrieval is None:
+                configured_retrieval = (
+                    RetrievalSettings(
+                        _env_file=None,
+                        enabled=False,
+                    )
+                    if settings.environment == "testing"
+                    else RetrievalSettings()
+                )
+
+            embedding_settings = (
+                EmbeddingSettings(
+                    _env_file=None,
+                    enabled=False,
+                )
+                if settings.environment == "testing"
+                else EmbeddingSettings()
+            )
+
+            application.state.retrieval_service = HybridRetriever(
+                application.state.session_factory,
+                configured_retrieval,
+                embedder=QueryEmbedder(
+                    settings=configured_retrieval,
+                    embedding_settings=embedding_settings,
+                ),
+            )
+
+            application.state.retrieval_slots = BoundedSemaphore(1)
 
             storage_settings = (
                 StorageSettings(_env_file=None)
@@ -135,6 +173,12 @@ def create_app(
 
         route = request.scope.get("route")
 
+        if getattr(route, "path", None) in {
+            "/workspaces/{workspace_id}/retrieval/search",
+            "/api/v1/workspaces/{workspace_id}/retrieval/search",
+        }:
+            response.headers["Cache-Control"] = "no-store"
+
         logger.info(
             json.dumps(
                 {
@@ -165,6 +209,7 @@ def create_app(
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(workspace_router, prefix="/api/v1")
     app.include_router(document_router, prefix="/api/v1")
+    app.include_router(retrieval_router, prefix="/api/v1")
 
     return app
 

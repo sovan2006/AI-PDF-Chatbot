@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -21,6 +23,11 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
     __table_args__ = (
+        Index(
+            "ix_document_chunks_fts",
+            sql_text("to_tsvector('simple'::regconfig, text)"),
+            postgresql_using="gin",
+        ),
         UniqueConstraint(
             "document_id",
             "chunk_index",
