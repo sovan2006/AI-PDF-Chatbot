@@ -24,6 +24,11 @@ class Document(Base):
     __table_args__ = (
         UniqueConstraint(
             "workspace_id",
+            "id",
+            name="uq_documents_workspace_document",
+        ),
+        UniqueConstraint(
+            "workspace_id",
             "sha256",
             name="uq_documents_workspace_sha256",
         ),

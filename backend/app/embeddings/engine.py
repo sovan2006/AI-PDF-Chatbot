@@ -177,6 +177,36 @@ class EmbeddingEngine:
                 )
             )
 
+    def count_tokens(self, text: str) -> int:
+        if not isinstance(text, str) or len(text) > 4000 or chr(0) in text:
+            raise ValueError("INVALID_CONTEXT_TEXT")
+
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError:
+            raise ValueError("INVALID_CONTEXT_TEXT") from None
+
+        with self._lock:
+            try:
+                encoded = self.tokenizer(
+                    text,
+                    add_special_tokens=False,
+                    truncation=False,
+                    verbose=False,
+                )
+
+                ids = encoded["input_ids"]
+
+                if not isinstance(ids, list) or not all(
+                    type(value) is int and value >= 0 for value in ids
+                ):
+                    raise ValueError("INVALID_TOKENIZER_RESULT")
+
+                return len(ids)
+
+            except Exception:
+                raise EmbeddingEngineError("CONTEXT_TOKENIZATION_FAILED") from None
+
     def embed_query(
         self,
         query: str,

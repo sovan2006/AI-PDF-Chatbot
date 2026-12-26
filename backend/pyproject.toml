@@ -21,6 +21,7 @@ dependencies = [
     "PyJWT[crypto]>=2.15,<3",
     "boto3>=1.36,<2",
     "pypdf>=7.0,<8",
+    "httpx>=0.28,<1",
 ]
 
 [project.optional-dependencies]
