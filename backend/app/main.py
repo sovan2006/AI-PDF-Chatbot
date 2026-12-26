@@ -12,6 +12,7 @@ from sqlalchemy.engine import Engine
 from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.conversations import router as conversation_router
 from app.api.v1.documents import router as document_router
 from app.api.v1.generation import router as generation_router
 from app.api.v1.health import router as health_router
@@ -172,7 +173,11 @@ def create_app(
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "Authorization"],
-        expose_headers=["Content-Disposition", "X-Request-ID"],
+        expose_headers=[
+            "Content-Disposition",
+            "X-Request-ID",
+            "Retry-After",
+        ],
     )
 
     @app.middleware("http")
@@ -211,7 +216,15 @@ def create_app(
 
         route = request.scope.get("route")
 
-        if getattr(route, "path", None) in {
+        path_parts = request.url.path.split("/")
+
+        is_conversation_request = (
+            len(path_parts) >= 6
+            and path_parts[:4] == ["", "api", "v1", "workspaces"]
+            and path_parts[5] == "conversations"
+        )
+
+        if is_conversation_request or getattr(route, "path", None) in {
             "/workspaces/{workspace_id}/retrieval/search",
             "/api/v1/workspaces/{workspace_id}/retrieval/search",
             "/workspaces/{workspace_id}/generation/answer",
@@ -251,6 +264,7 @@ def create_app(
     app.include_router(document_router, prefix="/api/v1")
     app.include_router(retrieval_router, prefix="/api/v1")
     app.include_router(generation_router, prefix="/api/v1")
+    app.include_router(conversation_router, prefix="/api/v1")
 
     return app
 
