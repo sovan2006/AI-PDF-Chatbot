@@ -102,8 +102,8 @@ def add_chunk(
     vectors,
     *,
     profile_id=PROFILE,
+    text="Machine learning বাংলা हिंदी retrieval",
 ):
-    text = "Machine learning বাংলা हिंदी retrieval"
     page_text = "Prefix " + text
     now = datetime.now(UTC)
 
