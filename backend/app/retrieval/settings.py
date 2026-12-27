@@ -6,6 +6,8 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from app.core.config import BACKEND_DIR
+
 MAX_QUERY_CHARACTERS = 4000
 MAX_TOP_K = 20
 MAX_DOCUMENT_FILTERS = 50
@@ -14,7 +16,7 @@ MAX_DOCUMENT_FILTERS = 50
 class RetrievalSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DOCUMIND_RETRIEVAL_",
-        env_file=".env",
+        env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )

@@ -4,11 +4,13 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from app.core.config import BACKEND_DIR
+
 
 class GenerationSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DOCUMIND_GENERATION_",
-        env_file=".env",
+        env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )

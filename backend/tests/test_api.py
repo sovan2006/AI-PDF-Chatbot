@@ -143,3 +143,69 @@ def test_database_pool_disposed_on_shutdown(
         database_engine.dispose.assert_not_called()
 
     database_engine.dispose.assert_called_once()
+
+
+def test_readiness_details_sanitized_and_optional_services(client):
+    response = client.get("/api/v1/ready/details")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json() == {
+        "status": "ready",
+        "application_ready": True,
+        "components": {
+            "database": "ready",
+            "authentication": "disabled",
+            "storage": "unavailable",
+            "embeddings": "disabled",
+            "retrieval": "disabled",
+            "generation": "disabled",
+        },
+    }
+
+
+def test_readiness_details_database_down(client, database_engine):
+    database_engine.connect.side_effect = OperationalError(
+        "SELECT 1",
+        {},
+        Exception("private database secret"),
+    )
+
+    response = client.get("/api/v1/ready/details")
+
+    assert response.status_code == 503
+    assert "private database secret" not in response.text
+    assert response.json()["application_ready"] is False
+    assert response.json()["components"]["database"] == "unavailable"
+
+
+def test_readiness_details_disabled_in_production(database_engine):
+    application = create_app(
+        Settings(
+            environment="production",
+            _env_file=None,
+        ),
+        database_engine=database_engine,
+        auth_verifier=MagicMock(spec=JWTVerifier),
+    )
+
+    with TestClient(application) as client:
+        assert client.get("/api/v1/ready/details").status_code == 404
+
+
+def test_settings_env_file_is_absolute_and_cwd_independent():
+    from app.core.config import BACKEND_DIR
+    from app.embeddings.settings import EmbeddingSettings
+    from app.generation.runtime import GenerationRuntimeSettings
+    from app.generation.settings import GenerationSettings
+    from app.retrieval.settings import RetrievalSettings
+
+    expected = BACKEND_DIR / ".env"
+
+    for cls in (
+        EmbeddingSettings,
+        RetrievalSettings,
+        GenerationSettings,
+        GenerationRuntimeSettings,
+    ):
+        assert cls.model_config["env_file"] == expected
