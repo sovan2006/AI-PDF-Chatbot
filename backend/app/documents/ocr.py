@@ -31,6 +31,7 @@ class OCRSettings:
     max_side_pixels: int = 2400
     render_timeout_seconds: int = 20
     ocr_timeout_seconds: int = 45
+    max_pdf_bytes: int | None = None
 
     def __post_init__(self):
         if (
@@ -46,6 +47,12 @@ class OCRSettings:
             or not 1000 <= self.max_side_pixels <= 3200
         ):
             raise ValueError("INVALID_OCR_IMAGE_LIMIT")
+
+        if self.max_pdf_bytes is not None and (
+            type(self.max_pdf_bytes) is not int
+            or not 1 <= self.max_pdf_bytes <= 100 * 1024 * 1024
+        ):
+            raise ValueError("INVALID_OCR_FILE_LIMIT")
 
         for timeout in (
             self.render_timeout_seconds,
@@ -185,7 +192,11 @@ def recognize_pdf_page(
     if not isinstance(pdf_bytes, bytes) or not pdf_bytes.startswith(b"%PDF-"):
         raise OCRError("OCR_INVALID_PDF")
 
-    if len(pdf_bytes) > MAX_PDF_BYTES:
+    max_pdf_bytes = (
+        MAX_PDF_BYTES if settings.max_pdf_bytes is None else settings.max_pdf_bytes
+    )
+
+    if len(pdf_bytes) > max_pdf_bytes:
         raise OCRError("OCR_FILE_LIMIT_EXCEEDED")
 
     if type(page_number) is not int or not 1 <= page_number <= MAX_PAGES:

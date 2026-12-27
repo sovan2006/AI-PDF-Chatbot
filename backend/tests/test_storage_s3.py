@@ -282,3 +282,24 @@ def test_s3_invalid_configuration(overrides):
             _env_file=None,
             **values,
         )
+
+
+def test_s3_stream_read_error_wrapped(s3, key):
+    storage, stubber = s3
+
+    class FailingBody:
+        def read(self, size=-1):
+            raise EndpointConnectionError(endpoint_url="https://s3.example.invalid")
+
+        def close(self):
+            pass
+
+    stubber.add_response(
+        "get_object",
+        {"Body": FailingBody()},
+        {"Bucket": BUCKET, "Key": key},
+    )
+
+    with storage.open(key) as stream:
+        with pytest.raises(StorageError):
+            stream.read(16)

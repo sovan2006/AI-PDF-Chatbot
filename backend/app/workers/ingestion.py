@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
+from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models.document import Document
@@ -13,11 +14,16 @@ from app.documents.download import (
     DownloadIntegrityError,
     DownloadTicket,
 )
-from app.documents.extraction import PDFExtractionError
+from app.documents.extraction import (
+    ExtractionLimits,
+    PDFExtractionError,
+)
 from app.documents.ingestion import (
     ProcessedDocument,
     process_stored_document,
 )
+from app.documents.ocr import OCRSettings
+from app.documents.ocr_pipeline import OCRPolicy
 from app.services.document_chunks import (
     replace_document_chunks,
 )
@@ -183,7 +189,7 @@ def _classify_processing_error(
     if isinstance(error, (InvalidStorageKey, InvalidStorageSize)):
         return "INVALID_STORAGE_METADATA", False
 
-    if isinstance(error, StorageError):
+    if isinstance(error, (StorageError, BotoCoreError, ClientError)):
         return "STORAGE_UNAVAILABLE", True
 
     if isinstance(error, PDFExtractionError):
@@ -203,6 +209,9 @@ def _classify_processing_error(
             "EXTRACTION_UNAVAILABLE",
         )
 
+    if isinstance(error, ValueError):
+        return "NORMALIZATION_FAILED", False
+
     if isinstance(error, OSError):
         return "INGESTION_IO_ERROR", True
 
@@ -215,6 +224,7 @@ def run_once(
     *,
     workspace_id: UUID | None = None,
     lease_seconds: int = DEFAULT_WORKER_LEASE_SECONDS,
+    max_size_bytes: int | None = None,
 ) -> WorkerResult:
     """Claim and process at most one queued document."""
 
@@ -272,15 +282,31 @@ def run_once(
         lease_seconds=lease_seconds,
     ) as heartbeat:
         try:
-            result = process_stored_document(
-                storage,
-                ticket,
-            )
+            if max_size_bytes is not None:
+                result = process_stored_document(
+                    storage,
+                    ticket,
+                    limits=ExtractionLimits(max_size_bytes=max_size_bytes),
+                    policy=OCRPolicy(
+                        settings=OCRSettings(
+                            languages=("eng", "ben", "hin"),
+                            max_pdf_bytes=max_size_bytes,
+                        )
+                    ),
+                )
+            else:
+                result = process_stored_document(
+                    storage,
+                    ticket,
+                )
 
         except (
             DownloadIntegrityError,
             StorageError,
             PDFExtractionError,
+            BotoCoreError,
+            ClientError,
+            ValueError,
             OSError,
         ) as error:
             failure = _classify_processing_error(error)

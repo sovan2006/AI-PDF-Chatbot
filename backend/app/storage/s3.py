@@ -20,6 +20,20 @@ from app.storage.base import (
 )
 
 
+class _SafeS3Reader:
+    def __init__(self, body) -> None:
+        self._body = body
+
+    def read(self, size: int = -1) -> bytes:
+        try:
+            return self._body.read(size)
+        except (BotoCoreError, ClientError) as exc:
+            raise StorageError("Unable to read document.") from exc
+
+    def close(self) -> None:
+        self._body.close()
+
+
 class S3DocumentStorage:
     def __init__(
         self,
@@ -124,7 +138,7 @@ class S3DocumentStorage:
         body = response["Body"]
 
         try:
-            yield body
+            yield _SafeS3Reader(body)
         finally:
             body.close()
 

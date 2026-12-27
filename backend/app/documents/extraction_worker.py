@@ -6,10 +6,13 @@ from pathlib import Path
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
 
-def configure_resource_limits() -> None:
+def configure_resource_limits(cpu_seconds: int = 35) -> None:
+    soft = max(20, min(cpu_seconds, 120))
+    hard = soft + 5
+
     resource.setrlimit(
         resource.RLIMIT_CPU,
-        (20, 21),
+        (soft, hard),
     )
 
     resource.setrlimit(
@@ -27,7 +30,8 @@ def configure_resource_limits() -> None:
 
 
 def main() -> int:
-    configure_resource_limits()
+    timeout_seconds = int(sys.argv[6]) if len(sys.argv) > 6 else 30
+    configure_resource_limits(cpu_seconds=timeout_seconds + 5)
 
     from pypdf import PdfReader
 

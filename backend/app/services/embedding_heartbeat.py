@@ -68,4 +68,4 @@ def keep_lease_alive(
         yield lost
     finally:
         stop.set()
-        thread.join()
+        thread.join(timeout=5.0)

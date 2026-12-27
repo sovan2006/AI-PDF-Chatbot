@@ -44,6 +44,9 @@ def main() -> int:
             if not 1 <= page_count <= max_pages:
                 return 4
 
+    except MemoryError:
+        return 6
+
     except Exception:
         return 2
 

@@ -645,3 +645,60 @@ def test_worker_chunk_persistence_exception(
 
     ctx.complete_mock.assert_not_called()
     ctx.fail_mock.assert_not_called()
+
+
+def test_worker_handles_normalization_value_error(worker_context):
+    ctx = worker_context
+
+    ctx.process_mock.side_effect = ValueError("NORMALIZED_PAGE_TEXT_LIMIT_EXCEEDED")
+
+    result = worker.run_once(
+        ctx.factory,
+        ctx.storage,
+    )
+
+    assert result.status == "failed"
+    assert result.error_code == "NORMALIZATION_FAILED"
+    ctx.fail_mock.assert_called_once()
+
+
+def test_worker_handles_botocore_stream_error(worker_context):
+    from botocore.exceptions import EndpointConnectionError
+
+    ctx = worker_context
+
+    ctx.process_mock.side_effect = EndpointConnectionError(
+        endpoint_url="https://s3.example.invalid"
+    )
+
+    result = worker.run_once(
+        ctx.factory,
+        ctx.storage,
+    )
+
+    assert result.status == "retry_queued"
+    assert result.error_code == "STORAGE_UNAVAILABLE"
+    ctx.fail_mock.assert_called_once()
+
+
+def test_worker_forwards_max_size_bytes(worker_context):
+    ctx = worker_context
+    captured = {}
+
+    def process(storage, ticket, *, limits=None, policy=None):
+        captured["limits"] = limits
+        captured["policy"] = policy
+        return ctx.result
+
+    ctx.process_mock.side_effect = process
+
+    limit = 50 * 1024 * 1024
+    result = worker.run_once(
+        ctx.factory,
+        ctx.storage,
+        max_size_bytes=limit,
+    )
+
+    assert result.status == "succeeded"
+    assert captured["limits"].max_size_bytes == limit
+    assert captured["policy"].settings.max_pdf_bytes == limit

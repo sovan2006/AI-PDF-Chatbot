@@ -117,7 +117,25 @@ def process_document_pages(
                         ocr_error = "OCR_RESULT_MISMATCH"
                     else:
                         # Normalize an individual OCR result.
-                        candidate = normalize_pages([(1, result.text)])[0]
+                        try:
+                            candidate = normalize_pages([(1, result.text)])[0]
+                        except ValueError:
+                            ocr_status = "failed"
+                            ocr_error = "OCR_NORMALIZATION_LIMIT_EXCEEDED"
+                            processed.append(
+                                ProcessedPage(
+                                    page_number=page_number,
+                                    raw_text=raw_text,
+                                    normalized_text=normalized_text,
+                                    normalization_status=normalization_status,
+                                    text_source=text_source,
+                                    ocr_status=ocr_status,
+                                    ocr_text=ocr_text,
+                                    ocr_error=ocr_error,
+                                    ocr_languages=ocr_languages,
+                                )
+                            )
+                            continue
 
                         candidate_total = (
                             selected_chars - len(native.text) + len(candidate.text)

@@ -10,10 +10,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models.conversation_turn import ConversationTurn
 from app.db.models.conversation_turn_source import ConversationTurnSource
+from app.schemas.conversation import ConversationTurnRequest
 from app.schemas.conversation_turn import ConversationTurnResponse
 from app.schemas.generation import GenerationResponse
 from app.security.jwt import AuthenticatedIdentity
 from app.services.conversation_auth import conversation_transaction
+from app.services.conversation_fingerprint import build_request_fingerprint
 from app.services.conversation_sources import (
     ConversationSourceUnavailable,
     validate_answer_sources,
@@ -269,4 +271,74 @@ class ConversationHistoryService:
                 workspace_id,
                 conversation_id,
                 turn_id,
+            )
+
+    def find_by_request(
+        self,
+        identity: AuthenticatedIdentity,
+        workspace_id: UUID,
+        conversation_id: UUID,
+        request: ConversationTurnRequest,
+    ) -> ConversationTurnResponse | None:
+        """Return an existing turn for an idempotent replay, or None.
+
+        Raises 409 if client_request_id exists with a different fingerprint.
+        """
+
+        fingerprint = build_request_fingerprint(request)
+
+        with conversation_transaction(
+            self._factory,
+            identity,
+        ) as (session, user_id):
+            require_owned_conversation(
+                session,
+                user_id,
+                workspace_id,
+                conversation_id,
+                lock_for_write=True,
+            )
+
+            existing = session.execute(
+                select(
+                    ConversationTurn.id,
+                    ConversationTurn.request_fingerprint,
+                )
+                .where(
+                    ConversationTurn.workspace_id == workspace_id,
+                    ConversationTurn.conversation_id == conversation_id,
+                    ConversationTurn.client_request_id == request.client_request_id,
+                )
+                .execution_options(populate_existing=True)
+            ).one_or_none()
+
+            if existing is None:
+                now = session.scalar(select(func.clock_timestamp()))
+                has_active = session.scalar(
+                    select(ConversationTurn.id).where(
+                        ConversationTurn.workspace_id == workspace_id,
+                        ConversationTurn.conversation_id == conversation_id,
+                        ConversationTurn.status == "processing",
+                        ConversationTurn.lease_expires_at > now,
+                    )
+                )
+                if has_active is not None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Conversation already processing a turn.",
+                    )
+                return None
+
+            if existing.request_fingerprint != fingerprint:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Client request ID conflict.",
+                )
+
+            return get_conversation_turn(
+                session,
+                user_id,
+                workspace_id,
+                conversation_id,
+                existing.id,
             )

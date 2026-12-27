@@ -38,6 +38,7 @@ ERROR_MESSAGES = {
     408: "Request body timed out.",
     409: "Conversation conflict.",
     413: "Conversation request too large.",
+    415: "Unsupported content encoding.",
     422: "Invalid conversation request.",
     503: "Conversation service unavailable.",
 }
@@ -317,22 +318,57 @@ def submit_conversation_turn(
     response: Response,
     identity: CurrentIdentity,
 ) -> ConversationTurnResponse:
-    runtime = SharedConversationRuntime(
-        request.app.state.generation_runtime,
-        request.app.state.retrieval_slots,
-    )
-
-    service = ConversationAnswerService(
+    history = ConversationHistoryService(
         request.app.state.session_factory,
-        runtime,
     )
 
-    result = service.submit(
+    existing = history.find_by_request(
         identity,
         workspace_id,
         conversation_id,
         body,
     )
+
+    if existing is not None:
+        if existing.status == "processing":
+            response.status_code = 202
+            response.headers["Retry-After"] = "1"
+        return existing
+
+    generation_runtime = request.app.state.generation_runtime
+
+    if generation_runtime is None or not getattr(generation_runtime, "enabled", True):
+        raise HTTPException(
+            status_code=503,
+            detail=ERROR_MESSAGES[503],
+        )
+
+    slots = request.app.state.generation_slots
+
+    if not slots.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503,
+            detail=ERROR_MESSAGES[503],
+            headers={"Retry-After": "1"},
+        )
+
+    try:
+        runtime = SharedConversationRuntime(generation_runtime)
+
+        service = ConversationAnswerService(
+            request.app.state.session_factory,
+            runtime,
+        )
+
+        result = service.submit(
+            identity,
+            workspace_id,
+            conversation_id,
+            body,
+        )
+
+    finally:
+        slots.release()
 
     if result.status == "processing":
         response.status_code = 202
