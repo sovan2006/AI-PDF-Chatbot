@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -25,6 +26,8 @@ from app.schemas.generation import (
     GenerationRequest,
     GenerationResponse,
 )
+
+logger = logging.getLogger("documind")
 
 MAX_CANDIDATES = 64
 MAX_DECISION_TOKENS = 96
@@ -108,9 +111,14 @@ def abstention() -> GeneratedDraft:
 
 def prepare_candidates(
     prepared: PreparedPrompt,
+    *,
+    truncate: bool = False,
 ) -> tuple[EvidenceCandidate, ...]:
 
     candidates = []
+    seen_texts: set[str] = set()
+    skipped_invalid = 0
+    capped = False
 
     for passage in prepared.passages:
         parts = re.split(
@@ -121,7 +129,7 @@ def prepare_candidates(
         for part in parts:
             text = part.strip()
 
-            if not text:
+            if not text or text in seen_texts:
                 continue
 
             try:
@@ -136,11 +144,16 @@ def prepare_candidates(
                 )
 
             except ValueError:
+                skipped_invalid += 1
                 continue
 
             if len(candidates) >= MAX_CANDIDATES:
+                if truncate:
+                    capped = True
+                    break
                 raise GenerationUnavailableError("GENERATION_EVIDENCE_CANDIDATE_LIMIT")
 
+            seen_texts.add(text)
             candidates.append(
                 EvidenceCandidate(
                     id=len(candidates) + 1,
@@ -148,6 +161,21 @@ def prepare_candidates(
                     text=text,
                 )
             )
+
+        if capped:
+            break
+
+    if skipped_invalid:
+        logger.warning(
+            "evidence_candidates_skipped count=%d",
+            skipped_invalid,
+        )
+
+    if capped:
+        logger.warning(
+            "evidence_candidates_capped limit=%d",
+            MAX_CANDIDATES,
+        )
 
     return tuple(candidates)
 
@@ -233,6 +261,7 @@ class EvidenceEngine:
                 payload,
                 ensure_ascii=False,
                 allow_nan=False,
+                separators=(",", ":"),
             ),
         )
 
@@ -303,37 +332,58 @@ class EvidenceEngine:
             prepared,
         )
 
-        candidates = prepare_candidates(prepared)
+        active_passages = prepared.passages
 
-        if not candidates:
-            return empty_response
+        while True:
+            trimmed = PreparedPrompt(
+                prompt=prepared.prompt,
+                passages=active_passages,
+            )
+            candidates = prepare_candidates(trimmed, truncate=True)
 
-        selection = self._infer(
-            SELECT_SYSTEM,
-            {
-                "question": request.query,
-                "answer_language": request.answer_language,
-                "sources": [
+            if not candidates:
+                return empty_response
+
+            try:
+                selection = self._infer(
+                    SELECT_SYSTEM,
                     {
-                        "id": candidate.id,
-                        "text": candidate.text,
-                    }
-                    for candidate in candidates
-                ],
-            },
-            {
-                "type": "object",
-                "properties": {
-                    "selected_id": {
-                        "type": "integer",
-                        "enum": list(range(len(candidates) + 1)),
+                        "question": request.query,
+                        "answer_language": request.answer_language,
+                        "sources": [
+                            {
+                                "id": candidate.id,
+                                "text": candidate.text,
+                            }
+                            for candidate in candidates
+                        ],
                     },
-                },
-                "required": ["selected_id"],
-                "additionalProperties": False,
-            },
-            authorize,
-        )
+                    {
+                        "type": "object",
+                        "properties": {
+                            "selected_id": {
+                                "type": "integer",
+                                "enum": list(range(len(candidates) + 1)),
+                            },
+                        },
+                        "required": ["selected_id"],
+                        "additionalProperties": False,
+                    },
+                    authorize,
+                )
+                break
+            except GenerationUnavailableError as exc:
+                if (
+                    str(exc) == "GENERATION_EVIDENCE_CONTEXT_OVERFLOW"
+                    and len(active_passages) > 1
+                ):
+                    active_passages = active_passages[:-1]
+                    logger.warning(
+                        "evidence_context_trimmed stage=select remaining_passages=%d",
+                        len(active_passages),
+                    )
+                    continue
+                raise
 
         if set(selection) != {"selected_id"}:
             raise InvalidGenerationOutput("INVALID_EVIDENCE_SELECTION")
@@ -355,27 +405,58 @@ class EvidenceEngine:
         ):
             return empty_response
 
-        verdict = self._infer(
-            VERIFY_SYSTEM,
-            {
-                "question": request.query,
-                "answer_language": request.answer_language,
-                "proposed_evidence": candidate.text,
-                "all_sources": [passage.text for passage in prepared.passages],
-            },
-            {
-                "type": "object",
-                "properties": {
-                    "verdict": {
-                        "type": "string",
-                        "enum": ["accept", "reject"],
+        verify_passages = active_passages
+
+        while True:
+            try:
+                verdict = self._infer(
+                    VERIFY_SYSTEM,
+                    {
+                        "question": request.query,
+                        "answer_language": request.answer_language,
+                        "proposed_evidence": candidate.text,
+                        "all_sources": [passage.text for passage in verify_passages],
                     },
-                },
-                "required": ["verdict"],
-                "additionalProperties": False,
-            },
-            authorize,
-        )
+                    {
+                        "type": "object",
+                        "properties": {
+                            "verdict": {
+                                "type": "string",
+                                "enum": ["accept", "reject"],
+                            },
+                        },
+                        "required": ["verdict"],
+                        "additionalProperties": False,
+                    },
+                    authorize,
+                )
+                break
+            except GenerationUnavailableError as exc:
+                if (
+                    str(exc) == "GENERATION_EVIDENCE_CONTEXT_OVERFLOW"
+                    and len(verify_passages) > 1
+                ):
+                    # Always preserve the passage containing the proposed evidence.
+                    drop_index = next(
+                        (
+                            idx
+                            for idx in range(len(verify_passages) - 1, -1, -1)
+                            if verify_passages[idx].citation.citation_id
+                            != candidate.citation_id
+                        ),
+                        None,
+                    )
+                    if drop_index is None:
+                        raise
+                    verify_passages = (
+                        verify_passages[:drop_index] + verify_passages[drop_index + 1 :]
+                    )
+                    logger.warning(
+                        "evidence_context_trimmed stage=verify remaining_passages=%d",
+                        len(verify_passages),
+                    )
+                    continue
+                raise
 
         if verdict == {"verdict": "reject"}:
             return empty_response
