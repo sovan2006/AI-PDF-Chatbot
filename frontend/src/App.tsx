@@ -1,3 +1,4 @@
+import { ConnectedWorkspaces } from './ConnectedWorkspaces'
 import { Auth0Provider, useAuth0 } from '@auth0/auth0-react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Ellipsis, FileText, FolderOpen, LayoutDashboard, LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Plus, Search, Settings, Sun, Upload, Users, X } from 'lucide-react'
@@ -230,7 +231,20 @@ function ConnectedGate() {
   if (isLoading || (isAuthenticated && session.isPending)) return <Status title="Checking your session" detail="Verifying authorization before opening the workspace."/>
   if (!isAuthenticated || error) return <Status title="Sign in required" detail="Sign in through Auth0 to access a connected workspace." to="/signin" label="Sign in"/>
   if (session.isError) return <Status title={session.error instanceof ApiError && session.error.status === 401 ? 'Session expired' : session.error instanceof ApiError && session.error.status === 403 ? 'Access denied' : 'Service unavailable'} detail={session.error instanceof ApiError ? session.error.message : 'The workspace service could not be reached.'} to="/signin" label="Return to sign in"/>
-  return <div className="mx-auto max-w-3xl p-5"><div className="flex items-center justify-between"><Brand/><button className={outline} onClick={() => {queryClient.clear(); void logout({logoutParams:{returnTo:window.location.origin}})}}><LogOut size={17}/> Sign out</button></div><div className="mt-12 rounded-xl border border-line bg-paper p-6"><h1 className="font-display text-3xl font-extrabold">Connected account</h1><p className="mt-2 text-muted">{user?.name ?? user?.email ?? 'Signed-in researcher'}</p><p className="mt-4 leading-6">Auth0 and the session endpoint responded. Workspace data remains disabled until the FastAPI OpenAPI response schemas and permissions can be verified. Demo data is never substituted here.</p></div></div>
+  if (!session.data || !user?.sub || session.data.data.subject !== user.sub) {
+    return <Status title="Session verification failed" detail="Sign in again." to="/signin" label="Sign in"/>
+  }
+  return <div className="mx-auto max-w-3xl p-5"><div className="flex items-center justify-between"><Brand/><button className={outline} onClick={() => {queryClient.clear(); void logout({logoutParams:{returnTo:window.location.origin}})}}><LogOut size={17}/> Sign out</button></div><div className="mt-12 rounded-xl border border-line bg-paper p-6"><h1 className="font-display text-3xl font-extrabold">Connected account</h1><p className="mt-2 text-muted">{user?.name ?? user?.email ?? 'Signed-in researcher'}</p><ConnectedWorkspaces
+  key={user.sub}
+  subject={user.sub}
+  request={createApi(async () => {
+    const token = await getAccessTokenSilently()
+    if (!token) {
+      throw new ApiError(401, null, null)
+    }
+    return token
+  })}
+/></div></div>
 }
 function WorkspaceRoute() {
   const {pathname} = useLocation()
