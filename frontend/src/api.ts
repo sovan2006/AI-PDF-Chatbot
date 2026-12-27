@@ -25,6 +25,12 @@ export class ApiError extends Error {
     super(safeErrors[status] ?? 'The service could not complete this request.')
   }
 }
+export const authSessionResponse = z.object({
+  status: z.literal('authenticated'),
+  issuer: z.string().min(1),
+  subject: z.string().min(1),
+})
+
 export const turnInput = z.object({
   client_request_id: z.string().uuid(),
   query: z.string().trim().min(1).max(4000),
@@ -45,7 +51,7 @@ export function createApi(getToken: () => Promise<string>) {
     const token = await getToken()
     const response = await fetch(`${apiBase}/api/v1${path}`, {
       method: options.method, signal, cache: 'no-store', redirect: 'error',
-      headers: { Authorization: `Bearer ${token}`, 'X-Request-ID': crypto.randomUUID(), ...(options.body !== undefined ? {'Content-Type': 'application/json'} : {}) },
+      headers: { Authorization: `Bearer ${token}`, ...(options.body !== undefined ? {'Content-Type': 'application/json'} : {}) },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     })
     if (!response.ok) throw new ApiError(response.status, response.headers.get('X-Request-ID'), response.headers.get('Retry-After'))

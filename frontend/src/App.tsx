@@ -3,8 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Ellipsis, FileText, FolderOpen, LayoutDashboard, LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Plus, Search, Settings, Sun, Upload, Users, X } from 'lucide-react'
 import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createBrowserRouter, Link, NavLink, Outlet, RouterProvider, useLocation, useNavigate } from 'react-router'
-import { z } from 'zod'
-import { ApiError, authConfig, authConfigured, createApi, demoMode } from './api'
+import { ApiError, authConfig, authConfigured, authSessionResponse, createApi, demoMode } from './api'
 import { demoConversations, demoDocuments, resolveDemo, type Conversation, type DocumentRecord, type Language, type Turn } from './domain'
 import { Library, Upload as UploadForm } from './Library'
 import { ConversationView, Evidence } from './Research'
@@ -225,7 +224,7 @@ function ConnectedCallback() {
 }
 function ConnectedGate() {
   const {getAccessTokenSilently,isLoading,isAuthenticated,user,error,logout} = useAuth0()
-  const session = useQuery({queryKey:['connected-session',user?.sub], enabled:!isLoading && isAuthenticated, queryFn:({signal}) => createApi(async () => { const token = await getAccessTokenSilently(); if (!token) throw new ApiError(401,null,null); return token })('/auth/session',z.unknown(),{signal})})
+  const session = useQuery({queryKey:['connected-session',user?.sub], enabled:!isLoading && isAuthenticated, queryFn:({signal}) => createApi(async () => { const token = await getAccessTokenSilently(); if (!token) throw new ApiError(401,null,null); return token })('/auth/session',authSessionResponse,{signal})})
   const identity = useRef<string | undefined>(undefined)
   useEffect(() => { if (identity.current && identity.current !== user?.sub) queryClient.removeQueries({queryKey:['connected-session',identity.current]}); identity.current = user?.sub }, [user?.sub])
   if (isLoading || (isAuthenticated && session.isPending)) return <Status title="Checking your session" detail="Verifying authorization before opening the workspace."/>
@@ -254,5 +253,5 @@ const router = createBrowserRouter([{Component:ThemeRoot,children:[
 ]}])
 export default function App() {
   const content = <QueryClientProvider client={queryClient}><RouterProvider router={router}/></QueryClientProvider>
-  return authConfigured ? <Auth0Provider domain={authConfig.domain} clientId={authConfig.clientId} cacheLocation="memory" authorizationParams={{audience:authConfig.audience,redirect_uri:`${window.location.origin}/auth/callback`}} onRedirectCallback={() => {void router.navigate('/app/overview',{replace:true})}}>{content}</Auth0Provider> : content
+  return authConfigured ? <Auth0Provider domain={authConfig.domain} clientId={authConfig.clientId} cacheLocation="memory" authorizationParams={{audience:authConfig.audience,scope:'openid profile email documind:access',redirect_uri:`${window.location.origin}/auth/callback`}} onRedirectCallback={() => {void router.navigate('/app/overview',{replace:true})}}>{content}</Auth0Provider> : content
 }
