@@ -1,0 +1,14 @@
+# Cloudflare Named Tunnel template for DocuMind AI v2 (self-hosted backend on M1 Air)
+# Replace <TUNNEL_UUID>, <USER>, and <API_HOSTNAME> with your own values.
+# NEVER expose PostgreSQL (127.0.0.1:5433) or llama-server (127.0.0.1:8089).
+
+tunnel: <TUNNEL_UUID>
+credentials-file: /Users/<USER>/.cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: <API_HOSTNAME>
+    service: http://127.0.0.1:8001
+    originRequest:
+      connectTimeout: 10s
+      noTLSVerify: false
+  - service: http_status:404

@@ -97,6 +97,31 @@ async def bounded_chunks(request: Request):
             yield chunk
 
 
+def _require_document_storage(request: Request):
+    settings = request.app.state.settings
+    storage_settings = request.app.state.storage_settings
+
+    if (
+        settings.environment in {"staging", "production"}
+        and storage_settings.storage_backend == "local"
+        and not storage_settings.storage_allow_local_in_production
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Local document storage is disabled in this environment.",
+        )
+
+    storage = request.app.state.document_storage
+
+    if storage is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Document storage is unavailable.",
+        )
+
+    return storage
+
+
 @router.post(
     "",
     response_model=DocumentResponse,
@@ -124,22 +149,7 @@ async def upload_document(
 ) -> DocumentResponse:
     response.headers["Cache-Control"] = "no-store"
 
-    if request.app.state.settings.environment not in {
-        "development",
-        "testing",
-    }:
-        raise HTTPException(
-            status_code=503,
-            detail="Document uploads are not enabled in this environment.",
-        )
-
-    storage = request.app.state.document_storage
-
-    if storage is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Document storage is unavailable.",
-        )
+    storage = _require_document_storage(request)
 
     encoding = request.headers.get("content-encoding", "identity")
 
@@ -321,22 +331,7 @@ def download_document(
         document_id=document_id,
     )
 
-    if request.app.state.settings.environment not in {
-        "development",
-        "testing",
-    }:
-        raise HTTPException(
-            status_code=503,
-            detail="Document downloads are not enabled.",
-        )
-
-    storage = request.app.state.document_storage
-
-    if storage is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Document storage is unavailable.",
-        )
+    storage = _require_document_storage(request)
 
     slots = request.app.state.download_slots
 
@@ -402,22 +397,7 @@ def remove_document(
     user: CurrentUser,
     session: DatabaseSession,
 ) -> Response:
-    if request.app.state.settings.environment not in {
-        "development",
-        "testing",
-    }:
-        raise HTTPException(
-            status_code=503,
-            detail="Document deletion unavailable.",
-        )
-
-    storage = request.app.state.document_storage
-
-    if storage is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Document storage unavailable.",
-        )
+    storage = _require_document_storage(request)
 
     document_deletion.delete_document(
         session=session,

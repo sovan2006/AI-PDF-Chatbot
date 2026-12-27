@@ -103,7 +103,7 @@ case "$cmd" in
     (
       cd "$BACKEND_DIR"
       start_proc backend \
-        "$VENV_BIN/uvicorn" app.main:app --host 127.0.0.1 --port 8001
+        "$VENV_BIN/uvicorn" app.main:app --host 127.0.0.1 --port 8001 --no-server-header
     )
 
     start_proc frontend \

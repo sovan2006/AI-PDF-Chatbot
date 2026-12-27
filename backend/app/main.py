@@ -160,7 +160,13 @@ def create_app(
             application.state.download_slots = BoundedSemaphore(4)
             application.state.document_storage = None
 
-            if settings.environment == "development":
+            if settings.environment == "development" or (
+                settings.environment in {"staging", "production"}
+                and (
+                    storage_settings.storage_backend == "s3"
+                    or storage_settings.storage_allow_local_in_production
+                )
+            ):
                 application.state.document_storage = await run_in_threadpool(
                     build_storage,
                     storage_settings,
@@ -230,24 +236,17 @@ def create_app(
         )
 
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=()"
+        )
 
         route = request.scope.get("route")
 
-        path_parts = request.url.path.split("/")
-
-        is_conversation_request = (
-            len(path_parts) >= 6
-            and path_parts[:4] == ["", "api", "v1", "workspaces"]
-            and path_parts[5] == "conversations"
-        )
-
-        if is_conversation_request or getattr(route, "path", None) in {
-            "/workspaces/{workspace_id}/retrieval/search",
-            "/api/v1/workspaces/{workspace_id}/retrieval/search",
-            "/workspaces/{workspace_id}/generation/answer",
-            "/api/v1/workspaces/{workspace_id}/generation/answer",
-        }:
-            response.headers["Cache-Control"] = "no-store"
+        if request.url.path.startswith("/api/v1/"):
+            response.headers.setdefault("Cache-Control", "no-store")
 
         logger.info(
             json.dumps(
