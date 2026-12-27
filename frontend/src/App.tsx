@@ -1,8 +1,7 @@
-import { ConnectedWorkspaces } from './ConnectedWorkspaces'
 import { Auth0Provider, useAuth0 } from '@auth0/auth0-react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Ellipsis, FileText, FolderOpen, LayoutDashboard, LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Plus, Search, Settings, Sun, Upload, Users, X } from 'lucide-react'
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Ellipsis, FileText, FolderOpen, LayoutDashboard, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Plus, Search, Settings, Sun, Upload, Users, X } from 'lucide-react'
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createBrowserRouter, Link, NavLink, Outlet, RouterProvider, useLocation, useNavigate } from 'react-router'
 import { ApiError, authConfig, authConfigured, authSessionResponse, createApi, demoMode } from './api'
 import { demoConversations, demoDocuments, resolveDemo, type Conversation, type DocumentRecord, type Language, type Turn } from './domain'
@@ -11,6 +10,7 @@ import { ConversationView, Evidence } from './Research'
 import { action, Brand, Dialog, field, FileIcon, IconButton, outline, primary } from './ui'
 
 const PdfReader = lazy(() => import('./PdfReader'))
+const ConnectedWorkspaceShell = lazy(() => import('./ConnectedWorkspaceShell'))
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
 type Theme = 'light' | 'dark' | 'system'
 const ThemeContext = createContext<{theme: Theme; dark: boolean; setTheme: (value: Theme) => void}>({theme:'light', dark:false, setTheme:() => {}})
@@ -224,27 +224,53 @@ function ConnectedCallback() {
   return <Status title={error || !isAuthenticated ? 'Sign-in could not be completed' : 'Sign-in complete'} detail={error || !isAuthenticated ? 'Return to sign-in and try again.' : 'Continue to your protected workspace.'} to={isAuthenticated ? '/app/overview' : '/signin'} label={isAuthenticated ? 'Open workspace' : 'Return to sign in'}/>
 }
 function ConnectedGate() {
-  const {getAccessTokenSilently,isLoading,isAuthenticated,user,error,logout} = useAuth0()
-  const session = useQuery({queryKey:['connected-session',user?.sub], enabled:!isLoading && isAuthenticated, queryFn:({signal}) => createApi(async () => { const token = await getAccessTokenSilently(); if (!token) throw new ApiError(401,null,null); return token })('/auth/session',authSessionResponse,{signal})})
+  const { getAccessTokenSilently, isLoading, isAuthenticated, user, error, logout } = useAuth0()
+  const { theme, dark, setTheme } = useContext(ThemeContext)
+  const request = useMemo(
+    () =>
+      createApi(async () => {
+        const token = await getAccessTokenSilently()
+        if (!token) throw new ApiError(401, null, null)
+        return token
+      }),
+    [getAccessTokenSilently],
+  )
+  const session = useQuery({
+    queryKey: ['connected-session', user?.sub],
+    enabled: !isLoading && isAuthenticated,
+    queryFn: ({ signal }) => request('/auth/session', authSessionResponse, { signal }),
+  })
   const identity = useRef<string | undefined>(undefined)
-  useEffect(() => { if (identity.current && identity.current !== user?.sub) queryClient.removeQueries({queryKey:['connected-session',identity.current]}); identity.current = user?.sub }, [user?.sub])
+  useEffect(() => {
+    if (identity.current && identity.current !== user?.sub) {
+      queryClient.clear()
+    }
+    identity.current = user?.sub
+  }, [user?.sub])
   if (isLoading || (isAuthenticated && session.isPending)) return <Status title="Checking your session" detail="Verifying authorization before opening the workspace."/>
   if (!isAuthenticated || error) return <Status title="Sign in required" detail="Sign in through Auth0 to access a connected workspace." to="/signin" label="Sign in"/>
   if (session.isError) return <Status title={session.error instanceof ApiError && session.error.status === 401 ? 'Session expired' : session.error instanceof ApiError && session.error.status === 403 ? 'Access denied' : 'Service unavailable'} detail={session.error instanceof ApiError ? session.error.message : 'The workspace service could not be reached.'} to="/signin" label="Return to sign in"/>
   if (!session.data || !user?.sub || session.data.data.subject !== user.sub) {
     return <Status title="Session verification failed" detail="Sign in again." to="/signin" label="Sign in"/>
   }
-  return <div className="mx-auto max-w-3xl p-5"><div className="flex items-center justify-between"><Brand/><button className={outline} onClick={() => {queryClient.clear(); void logout({logoutParams:{returnTo:window.location.origin}})}}><LogOut size={17}/> Sign out</button></div><div className="mt-12 rounded-xl border border-line bg-paper p-6"><h1 className="font-display text-3xl font-extrabold">Connected account</h1><p className="mt-2 text-muted">{user?.name ?? user?.email ?? 'Signed-in researcher'}</p><ConnectedWorkspaces
-  key={user.sub}
-  subject={user.sub}
-  request={createApi(async () => {
-    const token = await getAccessTokenSilently()
-    if (!token) {
-      throw new ApiError(401, null, null)
-    }
-    return token
-  })}
-/></div></div>
+  return (
+    <Suspense fallback={<Status title="Loading workspace" detail="Preparing your research environment."/>}>
+      <ConnectedWorkspaceShell
+        key={user.sub}
+        subject={user.sub}
+        displayName={user.name ?? user.email ?? 'Signed-in researcher'}
+        email={user.email}
+        request={request}
+        theme={theme}
+        dark={dark}
+        setTheme={setTheme}
+        onSignOut={() => {
+          queryClient.clear()
+          void logout({ logoutParams: { returnTo: window.location.origin } })
+        }}
+      />
+    </Suspense>
+  )
 }
 function WorkspaceRoute() {
   const {pathname} = useLocation()

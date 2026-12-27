@@ -17,6 +17,26 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: emitSourcemaps ? 'inline' : false,
       minify: !emitSourcemaps,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules\/(\.pnpm\/)?(react|react-dom|react-router|scheduler)\b/,
+              },
+              {
+                name: 'vendor-markdown',
+                test: /node_modules\/(\.pnpm\/)?(react-markdown|remark-|rehype-|unified|micromark|mdast-|hast-|unist-|vfile|property-information|space-separated-tokens|comma-separated-tokens|decode-named-character-reference|character-entities)/,
+              },
+              {
+                name: 'vendor-auth-data',
+                test: /node_modules\/(\.pnpm\/)?(@auth0|@tanstack|zod)\b/,
+              },
+            ],
+          },
+        },
+      },
     },
     plugins: [
 react(),
@@ -38,7 +58,7 @@ react(),
     },
     server: {
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
-      port: parseInt(process.env.PORT || '8443'),
+      port: parseInt(process.env.PORT || '5173'),
       strictPort: true,
       // Tool files are separate from application source and must not trigger preview updates.
       watch: {
@@ -47,7 +67,7 @@ react(),
     },
     preview: {
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
-      port: parseInt(process.env.PORT || '8443'),
+      port: parseInt(process.env.PORT || '5173'),
     },
   }
 })

@@ -73,17 +73,42 @@ export function validateUpload(
   return null
 }
 
+export const documentSort = z.enum(['newest', 'oldest', 'name_asc', 'size_desc'])
+export type DocumentSort = z.infer<typeof documentSort>
+export type DocumentStatus = z.infer<typeof documentStatus>
+
+export type ListDocumentsOptions = {
+  offset?: number
+  limit?: number
+  search?: string
+  status?: DocumentStatus
+  sort?: DocumentSort
+}
+
 export async function listDocuments(
   request: Request,
   workspaceId: string,
-  offset = 0,
+  offsetOrOptions: number | ListDocumentsOptions = 0,
   signal?: AbortSignal,
 ) {
+  const options: ListDocumentsOptions = typeof offsetOrOptions === 'number'
+    ? { offset: offsetOrOptions }
+    : offsetOrOptions
+
   const query = new URLSearchParams({
-    limit: '20',
-    offset: String(offset),
-    sort: 'newest',
+    limit: String(options.limit ?? 20),
+    offset: String(options.offset ?? 0),
+    sort: options.sort ?? 'newest',
   })
+
+  const trimmedSearch = options.search?.trim()
+  if (trimmedSearch) {
+    query.set('search', trimmedSearch)
+  }
+
+  if (options.status) {
+    query.set('status', options.status)
+  }
 
   const response = await request(
     `${documentPath(workspaceId)}?${query}`,
@@ -96,6 +121,27 @@ export async function listDocuments(
       document => document.workspace_id !== workspaceId,
     )
   ) {
+    throw new Error('DOCUMENT_WORKSPACE_MISMATCH')
+  }
+
+  return response.data
+}
+
+export async function readDocument(
+  request: Request,
+  workspaceId: string,
+  documentId: string,
+  signal?: AbortSignal,
+) {
+  const id = z.string().uuid().parse(documentId)
+
+  const response = await request(
+    `${documentPath(workspaceId)}/${id}`,
+    documentSchema,
+    { signal },
+  )
+
+  if (response.data.workspace_id !== workspaceId || response.data.id !== id) {
     throw new Error('DOCUMENT_WORKSPACE_MISMATCH')
   }
 

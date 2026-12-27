@@ -28,6 +28,28 @@ export const workspaceName = z.string().trim()
   .min(1).max(150)
   .refine(value => !/[\u0000-\u001f\u007f]/.test(value))
 
+export const assignableRole = z.enum(['admin', 'member', 'viewer'])
+
+export const membershipSchema = z.object({
+  workspace_id: z.string().uuid(),
+  user_id: z.string().uuid(),
+  role: z.enum(['owner', 'admin', 'member', 'viewer']),
+  created_at: z.iso.datetime({ offset: true }),
+})
+
+export const membershipListSchema = z.object({
+  items: z.array(membershipSchema),
+  limit: z.number().int().min(1).max(100),
+  offset: z.number().int().min(0).max(10000),
+  has_more: z.boolean(),
+})
+
+export type WorkspaceRecord = z.infer<typeof workspaceSchema>
+export type WorkspaceRole = WorkspaceRecord['role']
+export type MembershipRecord = z.infer<typeof membershipSchema>
+export type AssignableRole = z.infer<typeof assignableRole>
+export type ProfileRecord = z.infer<typeof profileSchema>
+
 export async function loadProfile(
   request: Request,
   signal?: AbortSignal,
@@ -84,4 +106,77 @@ export async function readWorkspace(
     { signal },
   )
   return result.data
+}
+
+export async function renameWorkspace(
+  request: Request,
+  id: string,
+  name: string,
+) {
+  const result = await request(
+    `/workspaces/${encodeURIComponent(z.string().uuid().parse(id))}`,
+    workspaceSchema,
+    {
+      method: 'PATCH',
+      body: { name: workspaceName.parse(name) },
+    },
+  )
+  return result.data
+}
+
+export async function listMembers(
+  request: Request,
+  workspaceId: string,
+  offset = 0,
+  signal?: AbortSignal,
+) {
+  const id = z.string().uuid().parse(workspaceId)
+  const result = await request(
+    `/workspaces/${encodeURIComponent(id)}/members?limit=20&offset=${offset}`,
+    membershipListSchema,
+    { signal },
+  )
+  if (result.data.items.some(item => item.workspace_id !== id)) {
+    throw new Error('MEMBERSHIP_SCOPE_MISMATCH')
+  }
+  return result.data
+}
+
+export async function upsertMember(
+  request: Request,
+  workspaceId: string,
+  memberId: string,
+  role: AssignableRole,
+) {
+  const wsId = z.string().uuid().parse(workspaceId)
+  const userId = z.string().uuid().parse(memberId)
+  const result = await request(
+    `/workspaces/${encodeURIComponent(wsId)}/members/${encodeURIComponent(userId)}`,
+    membershipSchema,
+    {
+      method: 'PUT',
+      body: { role: assignableRole.parse(role) },
+    },
+  )
+  if (result.data.workspace_id !== wsId || result.data.user_id !== userId) {
+    throw new Error('MEMBERSHIP_SCOPE_MISMATCH')
+  }
+  return result.data
+}
+
+export async function removeMember(
+  request: Request,
+  workspaceId: string,
+  memberId: string,
+) {
+  const wsId = z.string().uuid().parse(workspaceId)
+  const userId = z.string().uuid().parse(memberId)
+  const response = await request(
+    `/workspaces/${encodeURIComponent(wsId)}/members/${encodeURIComponent(userId)}`,
+    z.undefined(),
+    { method: 'DELETE' },
+  )
+  if (response.status !== 204) {
+    throw new Error('INVALID_MEMBER_DELETE_RESPONSE')
+  }
 }
