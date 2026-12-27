@@ -189,6 +189,7 @@ class GenerationRuntime:
                 context_window_tokens=(self._runtime_settings.context_window_tokens),
                 count_input_tokens=provider.count_input_tokens,
                 safety_margin_tokens=(self._runtime_settings.safety_margin_tokens),
+                multi_evidence=self._settings.multi_evidence,
             )
 
             service = RAGService(

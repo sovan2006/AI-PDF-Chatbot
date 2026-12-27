@@ -17,6 +17,8 @@ class GenerationSettings(BaseSettings):
 
     enabled: bool = False
 
+    multi_evidence: bool = False
+
     max_output_tokens: int = Field(
         default=1024,
         ge=64,

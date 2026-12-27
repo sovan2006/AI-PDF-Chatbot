@@ -39,7 +39,7 @@ export const turnInput = z.object({
   document_ids: z.array(z.string().uuid()).max(50).optional(),
 })
 export function makeTurnInput(query: string, language: Language, documentIds: string[], requestId: string = crypto.randomUUID()) {
-  return turnInput.parse({ client_request_id: requestId, query, answer_language: language, top_k: 5, ...(documentIds.length ? {document_ids: documentIds} : {}) })
+  return turnInput.parse({ client_request_id: requestId, query, answer_language: language, top_k: 8, ...(documentIds.length ? {document_ids: documentIds} : {}) })
 }
 const segment = encodeURIComponent
 export function conversationPath(workspace: string, conversation?: string, turns = false, turn?: string) {
@@ -92,11 +92,11 @@ async function readPdfResponse(response: Response, expectedBytes: number) {
 }
 
 export function createApi(getToken: () => Promise<string>) {
-  return async function request<T>(path: string, schema: z.ZodType<T>, options: { method?: string; body?: unknown; rawPdf?: Blob; pdfResponseBytes?: number; signal?: AbortSignal } = {}) {
+  return async function request<T>(path: string, schema: z.ZodType<T>, options: { method?: string; body?: unknown; rawPdf?: Blob; pdfResponseBytes?: number; signal?: AbortSignal; timeoutMs?: number } = {}) {
     if (options.rawPdf !== undefined && options.body !== undefined) {
       throw new Error('Conflicting request bodies')
     }
-    const deadline = AbortSignal.timeout(options.rawPdf !== undefined || options.pdfResponseBytes !== undefined ? 120000 : 20000)
+    const deadline = AbortSignal.timeout(options.timeoutMs ?? (options.rawPdf !== undefined || options.pdfResponseBytes !== undefined ? 120000 : 20000))
     const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
     const token = await getToken()
     if (!token) throw new ApiError(401, null, null)
@@ -128,7 +128,7 @@ export function conversationApi(request: ReturnType<typeof createApi>, workspace
     rename: <T>(id: string,body: unknown,schema: z.ZodType<T>,signal?: AbortSignal) => request(path(id),schema,{method:'PATCH',body,signal}),
     remove: <T>(id: string,schema: z.ZodType<T>,signal?: AbortSignal) => request(path(id),schema,{method:'DELETE',signal}),
     listTurns: <T>(id: string,schema: z.ZodType<T>,search?: URLSearchParams,signal?: AbortSignal) => request(`${path(id,true)}${search?.size ? `?${search}` : ''}`,schema,{signal}),
-    submit: <T>(id: string,body: z.input<typeof turnInput>,schema: z.ZodType<T>,signal?: AbortSignal) => request(path(id,true),schema,{method:'POST',body:turnInput.parse(body),signal}),
+    submit: <T>(id: string,body: z.input<typeof turnInput>,schema: z.ZodType<T>,signal?: AbortSignal) => request(path(id,true),schema,{method:'POST',body:turnInput.parse(body),signal,timeoutMs:120000}),
     readTurn: <T>(id: string,turn: string,schema: z.ZodType<T>,signal?: AbortSignal) => request(path(id,true,turn),schema,{signal}),
   }
 }

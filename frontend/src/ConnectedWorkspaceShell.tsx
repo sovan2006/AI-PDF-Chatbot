@@ -460,8 +460,15 @@ export default function ConnectedWorkspaceShell({
     }
   }, [client, subject, workspaceId])
 
-  const selectedTurn = loadedTurns.find(turn => turn.id === citation?.turnId && turn.status === 'answered')
-  const selectedSource = selectedTurn?.response?.citations.find(c => c.citation_id === citation?.citationId)
+  const latestCitedTurn = [...loadedTurns]
+    .reverse()
+    .find(turn => turn.status === 'answered' && (turn.response?.citations.length ?? 0) > 0)
+  const selectedTurn = citation
+    ? loadedTurns.find(turn => turn.id === citation.turnId && turn.status === 'answered')
+    : latestCitedTurn
+  const selectedSource = citation
+    ? selectedTurn?.response?.citations.find(c => c.citation_id === citation.citationId)
+    : selectedTurn?.response?.citations[0]
   const activeConversation = activeConversationQuery.data
   const activeScope = activeConversation ? (scopes[activeConversation.id] ?? []) : []
   const isConversationRoute = Boolean(activeConversationId)
@@ -744,7 +751,7 @@ export default function ConnectedWorkspaceShell({
     <ConnectedEvidencePanel
       turn={selectedTurn}
       citation={selectedSource}
-      onSelectCitation={citationId => setCitation(prev => prev ? { ...prev, citationId } : undefined)}
+      onSelectCitation={citationId => selectedTurn && setCitation({ turnId: selectedTurn.id, citationId })}
       onClose={dismiss}
       onOpenPdfPage={(docId, filename, page) => void openVerifiedPdf(docId, filename, page)}
       openingPdf={openingPdf}
