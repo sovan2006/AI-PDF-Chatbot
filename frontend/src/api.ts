@@ -45,12 +45,58 @@ const segment = encodeURIComponent
 export function conversationPath(workspace: string, conversation?: string, turns = false, turn?: string) {
   return `/workspaces/${segment(workspace)}/conversations${conversation ? `/${segment(conversation)}${turns ? `/turns${turn ? `/${segment(turn)}` : ''}` : ''}` : ''}`
 }
+
+async function readPdfResponse(response: Response, expectedBytes: number) {
+  const maxBytes = 100 * 1024 * 1024
+
+  if (
+    !Number.isSafeInteger(expectedBytes) ||
+    expectedBytes <= 0 ||
+    expectedBytes > maxBytes ||
+    response.status !== 200 ||
+    response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/pdf' ||
+    response.headers.get('Content-Length') !== String(expectedBytes) ||
+    !response.body
+  ) {
+    await response.body?.cancel()
+    throw new Error('INVALID_PDF_RESPONSE')
+  }
+
+  const bytes = new Uint8Array(expectedBytes)
+  const reader = response.body.getReader()
+  let offset = 0
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+
+      if (done) break
+
+      if (offset + value.byteLength > expectedBytes) {
+        throw new Error('PDF_DOWNLOAD_TOO_LARGE')
+      }
+
+      bytes.set(value, offset)
+      offset += value.byteLength
+    }
+
+    if (offset !== expectedBytes) {
+      throw new Error('PDF_SIZE_MISMATCH')
+    }
+
+    return bytes
+  } finally {
+    await reader.cancel().catch(() => undefined)
+    reader.releaseLock()
+  }
+}
+
 export function createApi(getToken: () => Promise<string>) {
-  return async function request<T>(path: string, schema: z.ZodType<T>, options: { method?: string; body?: unknown; rawPdf?: Blob; signal?: AbortSignal } = {}) {
+  return async function request<T>(path: string, schema: z.ZodType<T>, options: { method?: string; body?: unknown; rawPdf?: Blob; pdfResponseBytes?: number; signal?: AbortSignal } = {}) {
     if (options.rawPdf !== undefined && options.body !== undefined) {
       throw new Error('Conflicting request bodies')
     }
-    const deadline = AbortSignal.timeout(options.rawPdf !== undefined ? 120000 : 20000)
+    const deadline = AbortSignal.timeout(options.rawPdf !== undefined || options.pdfResponseBytes !== undefined ? 120000 : 20000)
     const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
     const token = await getToken()
     if (!token) throw new ApiError(401, null, null)
@@ -61,7 +107,13 @@ export function createApi(getToken: () => Promise<string>) {
       body: options.rawPdf ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
     })
     if (!response.ok) throw new ApiError(response.status, response.headers.get('X-Request-ID'), response.headers.get('Retry-After'))
-    return { data: schema.parse(response.status === 204 ? undefined : await response.json()), status: response.status, retryAfter: response.headers.get('Retry-After') }
+    return { data: schema.parse(
+      options.pdfResponseBytes !== undefined
+        ? await readPdfResponse(response, options.pdfResponseBytes)
+        : response.status === 204
+          ? undefined
+          : await response.json()
+    ), status: response.status, retryAfter: response.headers.get('Retry-After') }
   }
 }
 

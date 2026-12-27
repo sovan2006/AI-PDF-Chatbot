@@ -143,3 +143,89 @@ export async function uploadDocument(
 
   return response.data
 }
+
+export async function downloadDocument(
+  request: Request,
+  workspaceId: string,
+  document: DocumentRecord,
+  signal?: AbortSignal,
+) {
+  if (
+    document.workspace_id !== workspaceId ||
+    document.status !== 'stored' ||
+    !Number.isSafeInteger(document.size_bytes) ||
+    document.size_bytes <= 0 ||
+    document.size_bytes > 100 * 1024 * 1024
+  ) {
+    throw new Error('INVALID_DOWNLOAD_DOCUMENT')
+  }
+
+  const id = z.string().uuid().parse(document.id)
+
+  const response = await request(
+    `${documentPath(workspaceId)}/${id}/download`,
+    z.instanceof(Uint8Array),
+    {
+      pdfResponseBytes: document.size_bytes,
+      signal,
+    },
+  )
+
+  const bytes = new Uint8Array(response.data)
+
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    bytes,
+  )
+
+  const checksum = Array.from(new Uint8Array(digest))
+    .map(value => value.toString(16).padStart(2, '0'))
+    .join('')
+
+  if (checksum !== document.sha256) {
+    throw new Error('PDF_CHECKSUM_MISMATCH')
+  }
+
+  signal?.throwIfAborted()
+
+  return new Blob([bytes], {
+    type: 'application/pdf',
+  })
+}
+
+export async function deleteDocument(
+  request: Request,
+  workspaceId: string,
+  documentId: string,
+  signal?: AbortSignal,
+) {
+  const id = z.string().uuid().parse(documentId)
+
+  const response = await request(
+    `${documentPath(workspaceId)}/${id}`,
+    z.undefined(),
+    {
+      method: 'DELETE',
+      signal,
+    },
+  )
+
+  if (response.status !== 204) {
+    throw new Error('INVALID_DELETE_RESPONSE')
+  }
+}
+
+export function savePdf(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+
+  anchor.href = url
+  anchor.download = filename
+  anchor.rel = 'noopener'
+
+  try {
+    anchor.click()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+}

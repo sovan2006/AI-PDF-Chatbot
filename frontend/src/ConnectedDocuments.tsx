@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   useMutation,
   useQuery,
@@ -7,6 +7,8 @@ import {
 import {
   UploadCloud,
   RefreshCw,
+  Download,
+  Trash2,
 } from 'lucide-react'
 import { ApiError, type createApi } from './api'
 import { FileIcon, outline, primary } from './ui'
@@ -14,6 +16,10 @@ import {
   listDocuments,
   uploadDocument,
   validateUpload,
+  downloadDocument,
+  deleteDocument,
+  savePdf,
+  type DocumentRecord,
 } from './document-api'
 
 type Props = {
@@ -61,8 +67,50 @@ export function ConnectedDocuments({
     },
   })
 
+  const controller = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => controller.current?.abort()
+  }, [])
+
+  const canDelete = role === 'owner' || role === 'admin'
+
+  const download = useMutation({
+    mutationFn: async (document: DocumentRecord) => {
+      const current = new AbortController()
+      controller.current = current
+
+      const blob = await downloadDocument(
+        request,
+        workspaceId,
+        document,
+        current.signal,
+      )
+
+      current.signal.throwIfAborted()
+
+      savePdf(blob, document.original_filename)
+    },
+    retry: false,
+  })
+
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      deleteDocument(request, workspaceId, id),
+    retry: false,
+    onSuccess: async () => {
+      setOffset(0)
+      await client.invalidateQueries({ queryKey })
+    },
+  })
+
+  const busy =
+    upload.isPending ||
+    download.isPending ||
+    remove.isPending
+
   function chooseFile(selected?: File) {
-    if (!selected || upload.isPending || !canUpload) return
+    if (!selected || busy || !canUpload) return
 
     upload.reset()
 
@@ -138,7 +186,7 @@ export function ConnectedDocuments({
 
           <button
             className={primary}
-            disabled={!file || upload.isPending || upload.isError}
+            disabled={!file || busy || upload.isError}
             onClick={() => {
               if (file && canUpload && !upload.isPending) {
                 upload.mutate(file)
@@ -152,6 +200,39 @@ export function ConnectedDocuments({
             <p role="status">PDF uploaded successfully.</p>
           )}
         </div>
+      )}
+
+      {download.isPending && (
+        <p role="status">Downloading and verifying PDF…</p>
+      )}
+
+      {download.isError && (
+        <p role="alert">
+          {download.error instanceof ApiError
+            ? download.error.message
+            : 'The PDF could not be securely downloaded.'}
+        </p>
+      )}
+
+      {download.isSuccess && (
+        <p role="status">Verified PDF download initiated.</p>
+      )}
+
+      {remove.isPending && (
+        <p role="status">Deleting document…</p>
+      )}
+
+      {remove.isError && (
+        <p role="alert">
+          {remove.error instanceof ApiError
+            ? remove.error.message
+            : 'Deletion could not be verified.'}
+          {' '}Refresh the library before retrying.
+        </p>
+      )}
+
+      {remove.isSuccess && (
+        <p role="status">Document deleted.</p>
       )}
 
       {documents.isPending && (
@@ -197,6 +278,36 @@ export function ConnectedDocuments({
                 <span className="capitalize text-sm">
                   {document.status}
                 </span>
+
+                <button
+                  className={outline}
+                  title="Download PDF"
+                  aria-label={`Download ${document.original_filename}`}
+                  disabled={busy || document.status !== 'stored'}
+                  onClick={() => download.mutate(document)}
+                >
+                  <Download size={17}/>
+                </button>
+
+                {canDelete && (
+                  <button
+                    className={outline}
+                    title="Delete PDF"
+                    aria-label={`Delete ${document.original_filename}`}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Permanently delete "${document.original_filename}"? This cannot be undone.`
+                        )
+                      ) {
+                        remove.mutate(document.id)
+                      }
+                    }}
+                  >
+                    <Trash2 size={17}/>
+                  </button>
+                )}
               </li>
             ))}
           </ul>
