@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { FolderOpen, Plus } from 'lucide-react'
+import { ConnectedDocuments } from './ConnectedDocuments'
 import { ApiError, type createApi } from './api'
 import { field, outline, primary } from './ui'
 import {
@@ -171,9 +172,13 @@ export function ConnectedWorkspaces({
             <p className="mt-2 capitalize text-muted">
               Your access: {detail.data.role}
             </p>
-            <p className="mt-2 text-muted">
-              Document and conversation integration is pending.
-            </p>
+            <ConnectedDocuments
+              key={detail.data.id}
+              subject={subject}
+              workspaceId={detail.data.id}
+              role={detail.data.role}
+              request={request}
+            />
           </>}
         </div>
       )}

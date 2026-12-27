@@ -46,13 +46,19 @@ export function conversationPath(workspace: string, conversation?: string, turns
   return `/workspaces/${segment(workspace)}/conversations${conversation ? `/${segment(conversation)}${turns ? `/turns${turn ? `/${segment(turn)}` : ''}` : ''}` : ''}`
 }
 export function createApi(getToken: () => Promise<string>) {
-  return async function request<T>(path: string, schema: z.ZodType<T>, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
-    const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)
+  return async function request<T>(path: string, schema: z.ZodType<T>, options: { method?: string; body?: unknown; rawPdf?: Blob; signal?: AbortSignal } = {}) {
+    if (options.rawPdf !== undefined && options.body !== undefined) {
+      throw new Error('Conflicting request bodies')
+    }
+    const deadline = AbortSignal.timeout(options.rawPdf !== undefined ? 120000 : 20000)
+    const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
     const token = await getToken()
+    if (!token) throw new ApiError(401, null, null)
+    signal.throwIfAborted()
     const response = await fetch(`${apiBase}/api/v1${path}`, {
       method: options.method, signal, cache: 'no-store', redirect: 'error',
-      headers: { Authorization: `Bearer ${token}`, ...(options.body !== undefined ? {'Content-Type': 'application/json'} : {}) },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      headers: { Authorization: `Bearer ${token}`, ...(options.rawPdf !== undefined ? {'Content-Type': 'application/pdf'} : options.body !== undefined ? {'Content-Type': 'application/json'} : {}) },
+      body: options.rawPdf ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
     })
     if (!response.ok) throw new ApiError(response.status, response.headers.get('X-Request-ID'), response.headers.get('Retry-After'))
     return { data: schema.parse(response.status === 204 ? undefined : await response.json()), status: response.status, retryAfter: response.headers.get('Retry-After') }
