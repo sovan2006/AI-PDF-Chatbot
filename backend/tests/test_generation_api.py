@@ -265,7 +265,7 @@ def test_service_failure_and_capacity_release(
 
 
 def test_shared_capacity_limit(client, service):
-    slots = client.app.state.retrieval_slots
+    slots = client.app.state.generation_slots
 
     assert slots.acquire(blocking=False)
 
@@ -281,6 +281,10 @@ def test_shared_capacity_limit(client, service):
         assert response.headers["Retry-After"] == "1"
 
         service.answer_authorized.assert_not_called()
+
+        # Separate retrieval slot remains available during generation saturation.
+        assert client.app.state.retrieval_slots.acquire(blocking=False)
+        client.app.state.retrieval_slots.release()
 
     finally:
         slots.release()

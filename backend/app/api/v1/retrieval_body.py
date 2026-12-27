@@ -42,6 +42,14 @@ def declared_length(request: Request) -> int | None:
 
 
 async def bounded_request(request: Request) -> Request:
+    encoding = request.headers.get("content-encoding", "identity")
+
+    if encoding.lower() != "identity":
+        raise HTTPException(
+            status_code=415,
+            detail="Compressed request bodies are not supported.",
+        )
+
     expected = declared_length(request)
 
     body = bytearray()

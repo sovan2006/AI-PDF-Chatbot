@@ -112,7 +112,7 @@ def generate_answer(
             detail="Generation unavailable.",
         )
 
-    slots = request.app.state.retrieval_slots
+    slots = request.app.state.generation_slots
 
     if not slots.acquire(blocking=False):
         raise HTTPException(

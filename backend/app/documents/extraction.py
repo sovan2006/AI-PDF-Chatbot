@@ -171,6 +171,7 @@ def extract_pdf(
                     str(limits.max_pages),
                     str(limits.max_chars_per_page),
                     str(limits.max_total_chars),
+                    str(limits.timeout_seconds),
                 ],
                 cwd=root,
                 env={"PATH": "/usr/bin:/bin"},

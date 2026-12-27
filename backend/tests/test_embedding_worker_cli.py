@@ -204,6 +204,13 @@ def test_worker_model_failure_is_sanitized(runtime, capsys):
     runtime.build_engine.assert_not_called()
 
 
+@pytest.mark.parametrize("status", ["failed", "lease_lost"])
+def test_worker_single_shot_failure_exit_code(runtime, status):
+    runtime.result.status = status
+
+    assert cli.main(["--all-workspaces"]) == 1
+
+
 def test_worker_failure_disposes_database(runtime, capsys):
     runtime.run_one.side_effect = RuntimeError("sensitive diagnostic information")
 
@@ -212,6 +219,7 @@ def test_worker_failure_disposes_database(runtime, capsys):
     output = capsys.readouterr().err
 
     assert "worker_execution" in output
+    assert "RuntimeError" in output
     assert "sensitive diagnostic information" not in output
 
     runtime.database.dispose.assert_called_once()

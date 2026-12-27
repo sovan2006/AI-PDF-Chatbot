@@ -34,8 +34,10 @@ from app.schemas.document import (
     DocumentSort,
     DocumentStatus,
 )
+from app.schemas.document_processing import DocumentProcessingResponse
 from app.security.current_user import CurrentUser
 from app.services import document_deletion
+from app.services.document_processing import get_document_processing
 from app.services.documents import (
     authorize_upload,
     get_document_metadata,
@@ -428,4 +430,25 @@ def remove_document(
     return Response(
         status_code=204,
         headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/{document_id}/processing",
+    response_model=DocumentProcessingResponse,
+)
+def read_document_processing(
+    workspace_id: UUID,
+    document_id: UUID,
+    user: CurrentUser,
+    session: DatabaseSession,
+    response: Response,
+) -> DocumentProcessingResponse:
+    response.headers["Cache-Control"] = "no-store"
+
+    return get_document_processing(
+        session=session,
+        user_id=user.id,
+        workspace_id=workspace_id,
+        document_id=document_id,
     )

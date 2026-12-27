@@ -45,6 +45,21 @@ def verify_extractive_claim(
     return "unsupported"
 
 
+def verify_reflowed_extractive_claim(
+    claim: AnswerClaim,
+    sources: tuple[RetrievedPassage, ...],
+) -> GroundingDecision:
+    """Accept claims matching their exact source quote modulo PDF whitespace."""
+
+    if all(
+        " ".join(claim.text.split()) == " ".join(reference.quote.split())
+        for reference in claim.evidence
+    ):
+        return "supported"
+
+    return "unsupported"
+
+
 def _source_map(
     prepared: PreparedPrompt,
 ) -> dict[str, RetrievedPassage]:

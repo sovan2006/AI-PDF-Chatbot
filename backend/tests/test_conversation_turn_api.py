@@ -194,42 +194,53 @@ def test_processing_replay(api_case):
 def test_generation_disabled(api_case):
     case = api_case
 
+    # Complete an earlier turn so we verify replays still work while disabled.
+    completed_body = payload()
+    completed = submit(case, completed_body)
+    assert_safe(completed, 200)
+
     case.application.state.generation_runtime = None
     body = payload()
 
     response = submit(case, body)
 
-    assert_safe(response, 200)
-    assert response.json()["status"] == "failed"
-    assert response.json()["error_code"] == "GENERATION_UNAVAILABLE"
+    assert_safe(response, 503)
+    case.runtime.answer_authorized.assert_called_once()
 
-    replay = submit(case, body)
-
+    # Replay of previously completed turn still succeeds while disabled.
+    replay = submit(case, completed_body)
     assert_safe(replay, 200)
-    assert replay.json() == response.json()
+    assert replay.json() == completed.json()
 
-    case.runtime.answer_authorized.assert_not_called()
+    # Re-enabling generation lets the exact same client_request_id succeed.
+    case.application.state.generation_runtime = case.runtime
+    retried = submit(case, body)
+    assert_safe(retried, 200)
+    assert retried.json()["status"] == "insufficient_evidence"
+    assert case.runtime.answer_authorized.call_count == 2
 
 
 def test_shared_capacity(api_case):
     case = api_case
 
-    slots = case.application.state.retrieval_slots
+    slots = case.application.state.generation_slots
     assert slots.acquire(blocking=False)
 
-    try:
-        response = submit(case, payload())
+    body = payload()
 
-        assert_safe(response, 200)
-        assert response.json()["status"] == "failed"
-        assert response.json()["error_code"] == "GENERATION_UNAVAILABLE"
+    try:
+        response = submit(case, body)
+
+        assert_safe(response, 503)
+        assert response.headers["Retry-After"] == "1"
 
         case.runtime.answer_authorized.assert_not_called()
 
     finally:
         slots.release()
 
-    retry = submit(case, payload())
+    # Exact same client_request_id succeeds once capacity frees up.
+    retry = submit(case, body)
 
     assert_safe(retry, 200)
     assert retry.json()["status"] == "insufficient_evidence"

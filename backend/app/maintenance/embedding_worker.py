@@ -158,7 +158,7 @@ def main(
                 break
 
             if not args.watch:
-                return 0
+                return 1 if result.status in ("failed", "lease_lost") else 0
 
             if result.status == "idle":
                 if wait_for_poll is None:
@@ -173,9 +173,9 @@ def main(
         print("Embedding worker stopped.", flush=True)
         return 0
 
-    except Exception:
+    except Exception as exc:
         print(
-            f"Embedding worker failed during {stage}.",
+            f"Embedding worker failed during {stage}: {type(exc).__name__}.",
             file=sys.stderr,
         )
         return 1

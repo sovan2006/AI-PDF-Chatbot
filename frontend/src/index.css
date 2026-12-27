@@ -1,0 +1,45 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap');
+@import 'tailwindcss';
+
+@theme inline {
+  --font-sans: Inter, 'Noto Sans Bengali', 'Noto Sans Devanagari', sans-serif;
+  --font-display: Manrope, 'Noto Sans Bengali', 'Noto Sans Devanagari', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --color-canvas: var(--canvas);
+  --color-paper: var(--paper);
+  --color-rail: var(--rail);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-tint: var(--tint);
+}
+
+@layer base {
+  :root { --canvas:#fbfaf8; --paper:#fff; --rail:#f5f3ef; --line:#e7e2da; --ink:#232320; --muted:#625f59; --accent:#a94021; --tint:#f9eae1; color-scheme:light; }
+  [data-theme=dark] { --canvas:#111315; --paper:#1c1f22; --rail:#151719; --line:#30343a; --ink:#f3f4f5; --muted:#aab0b7; --accent:#ff8752; --tint:#392821; color-scheme:dark; }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body { background:var(--canvas); color:var(--ink); font-family:var(--font-sans); font-size:14px; }
+  button:not(:disabled), summary { cursor:pointer; }
+  button:disabled { cursor:not-allowed; }
+  ::selection { background:#edb39a; color:#222; }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

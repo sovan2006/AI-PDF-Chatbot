@@ -107,6 +107,12 @@ class LocalDocumentStorage:
 
                 os.link(temporary.name, path)
 
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+
         except FileExistsError as exc:
             raise StorageAlreadyExists("Document object already exists.") from exc
 
@@ -118,12 +124,17 @@ class LocalDocumentStorage:
         path = self._path(key)
 
         try:
-            if not path.is_file():
-                if not path.exists():
-                    raise StorageNotFound("Document object not found.")
-                raise StorageError("Storage object is not a regular file.")
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(path, flags)
 
-            file = path.open("rb")
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    raise StorageError("Storage object is not a regular file.")
+                file = os.fdopen(fd, "rb")
+            except BaseException:
+                os.close(fd)
+                raise
 
         except FileNotFoundError as exc:
             raise StorageNotFound("Document object not found.") from exc

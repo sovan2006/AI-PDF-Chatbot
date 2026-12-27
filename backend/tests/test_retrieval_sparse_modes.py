@@ -96,17 +96,35 @@ def test_duplicate_terms(session, dataset):
     assert first == second
 
 
-def test_lexical_term_limit(session, dataset):
-    query = "machine " + " ".join(f"term{index:03d}" for index in range(65))
+def test_lexical_term_limit(session, dataset, caplog):
+    kept_query = "machine " + " ".join(f"term{index:03d}" for index in range(65))
 
+    kept_hits = sparse_search(
+        session,
+        dataset.workspace_id,
+        kept_query,
+        match_mode="filtered_or",
+    )
+
+    assert kept_hits
+    assert any(
+        "sparse_lexical_terms_truncated" in record.message for record in caplog.records
+    )
+
+    # Lexemes are sorted by PostgreSQL tsvector, so terms past index 63 are dropped.
+    caplog.clear()
+    dropped_query = " ".join(f"aaa{index:03d}" for index in range(64)) + " machine"
     assert (
         sparse_search(
             session,
             dataset.workspace_id,
-            query,
+            dropped_query,
             match_mode="filtered_or",
         )
         == ()
+    )
+    assert any(
+        "sparse_lexical_terms_truncated" in record.message for record in caplog.records
     )
 
 

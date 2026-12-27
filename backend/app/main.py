@@ -101,6 +101,7 @@ def create_app(
             )
 
             application.state.retrieval_slots = BoundedSemaphore(1)
+            application.state.generation_slots = BoundedSemaphore(1)
 
             configured_generation = generation_settings
 
@@ -112,6 +113,21 @@ def create_app(
                     )
                     if settings.environment == "testing"
                     else GenerationSettings()
+                )
+
+            application.state.retrieval_settings = configured_retrieval
+            application.state.embedding_settings = embedding_settings
+            application.state.generation_settings = configured_generation
+            application.state.generation_runtime_settings = None
+
+            if (
+                configured_generation.enabled
+                and configured_retrieval.enabled
+                and not embedding_settings.enabled
+            ):
+                logger.warning(
+                    "generation_enabled_without_embeddings "
+                    "retrieval_and_generation_require_embeddings=true"
                 )
 
             application.state.generation_runtime = None
@@ -126,6 +142,7 @@ def create_app(
                         else GenerationRuntimeSettings()
                     )
 
+                application.state.generation_runtime_settings = configured_runtime
                 application.state.generation_runtime = GenerationRuntime(
                     application.state.retrieval_service,
                     configured_generation,

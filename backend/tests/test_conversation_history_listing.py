@@ -435,3 +435,46 @@ def test_invalid_page_projection_is_sanitized(
 
     assert error.value.status_code == 503
     assert error.value.detail == ("Conversation history unavailable.")
+
+
+def test_history_listing_query_count_is_batched(completion_case):
+    from sqlalchemy import event
+
+    case = completion_case
+    reservation_case = case.reservation_case
+    auth = reservation_case.auth
+
+    complete(case, make_response(case.source))
+
+    service = ConversationCompletionService(auth.factory)
+    for index in range(19):
+        reservation = reserve(
+            reservation_case,
+            make_request(query=f"Batched history question {index + 2}"),
+        )
+        service.complete(
+            auth.owner,
+            auth.workspace_id,
+            reservation_case.conversation_id,
+            reservation.turn_id,
+            reservation.lease_token,
+            make_response(case.source),
+        )
+
+    engine = auth.factory.kw["bind"]
+    query_count = 0
+
+    def count_queries(conn, cursor, statement, parameters, context, executemany):
+        nonlocal query_count
+        query_count += 1
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        page = read_page(reservation_case, limit=20)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+
+    assert len(page.items) == 20
+    assert all(item.status == "answered" for item in page.items)
+    # Batched projection stays constant regardless of page size (vs ~180+ N+1).
+    assert query_count <= 20, f"Expected batched query count <= 20, got {query_count}"

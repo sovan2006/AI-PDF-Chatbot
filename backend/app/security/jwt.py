@@ -2,7 +2,12 @@ from dataclasses import dataclass
 
 import jwt
 from jwt import PyJWKClient
-from jwt.exceptions import PyJWKClientConnectionError, PyJWTError
+from jwt.exceptions import (
+    PyJWKClientConnectionError,
+    PyJWKClientError,
+    PyJWKSetError,
+    PyJWTError,
+)
 
 from app.security.exceptions import (
     IdentityProviderUnavailable,
@@ -94,7 +99,11 @@ class JWTVerifier:
 
             subject = claims["sub"]
 
-            if not subject.strip() or len(subject) > 255:
+            if (
+                not isinstance(subject, str)
+                or not subject.strip()
+                or len(subject) > 255
+            ):
                 raise InvalidAccessToken("Invalid access token.")
 
             for name in ("client_id", "jti"):
@@ -116,7 +125,15 @@ class JWTVerifier:
                 subject=subject,
             )
 
-        except PyJWKClientConnectionError:
+        except (PyJWKClientConnectionError, PyJWKSetError):
+            raise IdentityProviderUnavailable(
+                "Identity provider unavailable."
+            ) from None
+
+        except PyJWKClientError as exc:
+            if str(exc).startswith("Unable to find a signing key that matches:"):
+                raise InvalidAccessToken("Invalid access token.") from None
+
             raise IdentityProviderUnavailable(
                 "Identity provider unavailable."
             ) from None

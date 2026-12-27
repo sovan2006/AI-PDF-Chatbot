@@ -10,6 +10,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from app.core.config import BACKEND_DIR
 from app.generation.engine import (
     GenerationEngine,
     GenerationUnavailableError,
@@ -30,7 +31,7 @@ from app.security.jwt import AuthenticatedIdentity
 class GenerationRuntimeSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DOCUMIND_GENERATION_",
-        env_file=".env",
+        env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -153,6 +154,10 @@ class GenerationRuntime:
 
         self._capacity = BoundedSemaphore(1)
 
+    @property
+    def enabled(self) -> bool:
+        return self._settings.enabled
+
     def answer_authorized(
         self,
         identity: AuthenticatedIdentity,
@@ -184,6 +189,7 @@ class GenerationRuntime:
                 context_window_tokens=(self._runtime_settings.context_window_tokens),
                 count_input_tokens=provider.count_input_tokens,
                 safety_margin_tokens=(self._runtime_settings.safety_margin_tokens),
+                multi_evidence=self._settings.multi_evidence,
             )
 
             service = RAGService(

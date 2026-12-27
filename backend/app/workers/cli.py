@@ -159,6 +159,7 @@ def run_loop(
                 storage,
                 workspace_id=options.workspace_id,
                 lease_seconds=options.lease_seconds,
+                max_size_bytes=storage.max_size_bytes,
             )
 
             if result.status != "idle" or options.once:

@@ -107,6 +107,11 @@ def reserve_turn(
         active.lease_token = None
         active.lease_expires_at = None
 
+        conversation.updated_at = max(
+            conversation.updated_at,
+            now,
+        )
+
         session.flush()
 
         active = None

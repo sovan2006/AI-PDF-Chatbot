@@ -198,3 +198,36 @@ def test_wrong_signing_key_algorithm(private_key, verifier):
 
     with pytest.raises(InvalidAccessToken):
         verifier.verify(make_token(private_key))
+
+
+def test_jwks_malformed_payload_maps_to_unavailable(private_key, verifier):
+    from jwt.exceptions import PyJWKClientError
+
+    verifier.jwks_client.get_signing_key_from_jwt.side_effect = PyJWKClientError(
+        "The JWK Set response is not a JSON object."
+    )
+
+    with pytest.raises(IdentityProviderUnavailable):
+        verifier.verify(make_token(private_key))
+
+
+def test_jwks_set_error_maps_to_unavailable(private_key, verifier):
+    from jwt.exceptions import PyJWKSetError
+
+    verifier.jwks_client.get_signing_key_from_jwt.side_effect = PyJWKSetError(
+        "No usable keys."
+    )
+
+    with pytest.raises(IdentityProviderUnavailable):
+        verifier.verify(make_token(private_key))
+
+
+def test_unknown_kid_maps_to_invalid_token(private_key, verifier):
+    from jwt.exceptions import PyJWKClientError
+
+    verifier.jwks_client.get_signing_key_from_jwt.side_effect = PyJWKClientError(
+        'Unable to find a signing key that matches: "unknown-kid"'
+    )
+
+    with pytest.raises(InvalidAccessToken):
+        verifier.verify(make_token(private_key))

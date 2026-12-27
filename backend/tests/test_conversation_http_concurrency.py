@@ -135,10 +135,8 @@ def test_standalone_generation_blocks_conversation_inference(
             request = payload()
             blocked = submit(case, request)
 
-            assert_safe(blocked, 200)
-            assert blocked.json()["status"] == "failed"
-
-            assert blocked.json()["error_code"] == ("GENERATION_UNAVAILABLE")
+            assert_safe(blocked, 503)
+            assert blocked.headers["Retry-After"] == "1"
 
             assert case.runtime.answer_authorized.call_count == 1
 
@@ -149,12 +147,8 @@ def test_standalone_generation_blocks_conversation_inference(
 
     assert_safe(standalone, 200)
 
-    replay = submit(case, request)
-    assert_safe(replay, 200)
-    assert replay.json() == blocked.json()
-
-    retry = submit(case, payload())
-
+    # Same client_request_id was NOT poisoned by temporary capacity saturation.
+    retry = submit(case, request)
     assert_safe(retry, 200)
     assert retry.json()["status"] == "insufficient_evidence"
     assert case.runtime.answer_authorized.call_count == 2

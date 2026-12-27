@@ -1,0 +1,10 @@
+{
+  "description": "Research, study, and work smarter by searching documents and asking AI questions with answers grounded in verifiable source citations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

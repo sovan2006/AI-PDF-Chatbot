@@ -1,6 +1,9 @@
+import logging
 from functools import reduce
 
 from sqlalchemy import func, literal_column, select
+
+logger = logging.getLogger("documind")
 
 MAX_LEXICAL_TERMS = 64
 
@@ -38,10 +41,18 @@ def filtered_or_query(session, normalized):
 
     lexemes = session.execute(statement).scalar_one()
 
-    terms = tuple(term for term in lexemes if term not in STOPWORDS)
+    terms = tuple(dict.fromkeys(term for term in lexemes if term not in STOPWORDS))
 
-    if not terms or len(terms) > MAX_LEXICAL_TERMS:
+    if not terms:
         return None
+
+    if len(terms) > MAX_LEXICAL_TERMS:
+        logger.warning(
+            "sparse_lexical_terms_truncated original_count=%d limit=%d",
+            len(terms),
+            MAX_LEXICAL_TERMS,
+        )
+        terms = terms[:MAX_LEXICAL_TERMS]
 
     queries = [func.plainto_tsquery(configuration, term) for term in terms]
 
