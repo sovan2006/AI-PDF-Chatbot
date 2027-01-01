@@ -1,12 +1,31 @@
 # DocuMind AI v2
 
-Enterprise-oriented, citation-grounded, multilingual PDF research and conversation platform built with FastAPI, PostgreSQL + pgvector, Auth0, local `multilingual-e5-small` embeddings, local `llama.cpp` inference, and React + TypeScript.
+**Ask questions about a PDF and check the answer against the original page.**
 
-Developed by Sovan Barik.
+[Open DocuMind AI](https://documind-ai.sovan2006.workers.dev/) · [Workspace settings](https://documind-ai.sovan2006.workers.dev/app/settings) · [Local demo](#try-the-demo) · [Developer setup](#local-development-setup) · [Evaluation](#rag-evaluation-results)
 
-## Status
+Built by [Sovan Barik](https://github.com/sovan2006). The hosted workspace may require sign-in.
 
-Active development on branch `feat/phase-9-frontend`. Phases 0–9.5 and end-to-end remediation (environment recovery, configuration hardening, concurrency/idempotency/worker fixes, RAG budgeting/eval, connected React workspace shell, CI expansion, and live backend HTTP E2E verification) are implemented and tested locally. See [Known Limitations](#known-limitations) before any production release.
+## How it works
+
+1. **Add a PDF.** Background workers extract text, use OCR for scanned pages and index passages with their page numbers.
+2. **Ask a question.** DocuMind combines keyword and vector search across eligible documents in your workspace. The evaluation includes English, Bengali and Hindi questions.
+3. **Check the evidence.** Follow a citation to the source passage in the PDF reader. When the evidence is insufficient, DocuMind can decline to answer.
+
+## Try the demo
+
+Use Node.js 22 and pnpm 10 to explore the interface without a database, model download or Auth0 account.
+
+```bash
+git clone https://github.com/sovan2006/AI-PDF-Chatbot.git
+cd AI-PDF-Chatbot/frontend
+pnpm install --frozen-lockfile
+VITE_DOCUMIND_MODE=demo pnpm dev
+```
+
+Open the URL printed by Vite and ask **What is the difference between supervised and unsupervised learning?** Check the two citations on pages 4 and 7 of the sample PDF.
+
+The demo uses synthetic examples. PDFs added in demo mode are previewed locally and disappear on reload. To ask questions about your own files, use the [connected setup](#local-development-setup).
 
 ## System Architecture
 
@@ -65,7 +84,7 @@ flowchart TD
 
 ## Database Relationships
 
-All application tables live under schema `documind` (with Alembic metadata in `documind_migrations.alembic_version`, head `f14b8c620ad3`).
+Application tables use the `documind` schema. Run `alembic current` from `backend/` to check the installed migration.
 
 ```mermaid
 erDiagram
@@ -86,7 +105,7 @@ erDiagram
 
 ## API Endpoints
 
-Exact routes exposed by `app.main:app` (`/openapi.json`, 21 paths):
+Core routes exposed by `app.main:app` are listed below. See `/openapi.json` for the running server’s full specification.
 
 | Methods | Path | Purpose |
 |---|---|---|
@@ -125,39 +144,38 @@ Interactive docs: `http://127.0.0.1:8001/docs` (local dev).
 | PostgreSQL + pgvector | `127.0.0.1:5433` |
 | llama.cpp (`llama-server`) | `http://127.0.0.1:8089` |
 
-### macOS / Apple Silicon Environment Setup
+### Configure the connected workspace
 
-Keep the Python virtual environment and generated caches outside iCloud-synced `Desktop/` or `Documents/` folders to avoid dataless-file eviction stalls:
+Start in the repository root. The helper script targets macOS on Apple Silicon. Install Docker Compose, Python 3.12, Node.js 22 and pnpm 10. For scanned documents, install Poppler and Tesseract with the English, Bengali and Hindi language packs.
+
+On a fresh checkout, create local configuration files. Keep these files out of Git.
 
 ```bash
-# Python 3.12 virtualenv outside iCloud
+cp -n .env.example .env
+cp -n backend/.env.example backend/.env
+cp -n frontend/.env.example frontend/.env.local
+```
+
+| File | Configure before starting |
+| --- | --- |
+| [Root](.env.example) | Choose PostgreSQL admin, application and migration passwords before creating the database volume. |
+| [Backend](backend/.env.example) | Match the two database URLs to the application and migration passwords. Set Auth0 issuer, audience, JWKS URL and client ID, enable `DOCUMIND_AUTH_ENABLED` and allow the frontend origin in CORS. |
+| [Frontend](frontend/.env.example) | Set connected mode, API origin and public Auth0 settings. Follow the [callback setup](frontend/README.md#connect-to-fastapi). |
+
+For PDF chat, prepare the [embedding model](docs/embedding-pipeline.md) and [generation runtime](docs/phase-7-generation.md). Set `DOCUMIND_EMBEDDING_ENABLED`, `DOCUMIND_RETRIEVAL_ENABLED` and `DOCUMIND_GENERATION_ENABLED` to `true` in `backend/.env`. If the server binary or GGUF file lives outside the [script defaults](scripts/dev.sh), export `DOCUMIND_LLAMA_BIN` and `DOCUMIND_LLAMA_MODEL` in your shell.
+
+### Install dependencies and migrate
+
+The following commands keep the virtual environment outside iCloud-synced folders and return to the repository root after each step.
+
+```bash
 python3.12 -m venv ~/.local/share/documind-ai/venvs/backend
 source ~/.local/share/documind-ai/venvs/backend/bin/activate
-export PYTHONPYCACHEPREFIX=~/.cache/documind/pycache
 python -m pip install -e "./backend[dev,embeddings]"
-
-# Apply migrations
-cd backend
-alembic upgrade head
-alembic check
+(cd frontend && pnpm install --frozen-lockfile)
+docker compose up -d --wait postgres
+(cd backend && alembic upgrade head && alembic check)
 ```
-
-For the frontend, use Node 22 (matching [frontend/.mise.toml](frontend/.mise.toml)) and pnpm `10.34.3`:
-
-```bash
-cd frontend
-pnpm install --frozen-lockfile
-```
-
-### Environment Configuration
-
-Copy the example files (never commit real `.env` or `.env.local` files):
-
-- Root [`.env.example`](.env.example): PostgreSQL passwords (`DOCUMIND_POSTGRES_PASSWORD`, `DOCUMIND_APP_PASSWORD`, `DOCUMIND_MIGRATOR_PASSWORD`)
-- Backend [`backend/.env.example`](backend/.env.example): DB URLs, Auth0 issuer/audience/JWKS/client ID, CORS (`["http://localhost:5173","http://127.0.0.1:5173"]`), storage backend, OCR tessdata dir, and explicit feature flags (`DOCUMIND_EMBEDDING_ENABLED`, `DOCUMIND_RETRIEVAL_ENABLED`, `DOCUMIND_GENERATION_ENABLED`, all safe `false` by default in `.env.example` and code; set to `true` locally when running connected services).
-- Frontend [`frontend/.env.example`](frontend/.env.example): `VITE_API_BASE_URL=http://127.0.0.1:8001`, Auth0 SPA domain/client ID/audience, optional `VITE_DOCUMIND_MODE=connected`.
-
-All backend settings classes load `BACKEND_DIR / ".env"` deterministically regardless of current working directory.
 
 ### Starting, Stopping & Checking Services
 
@@ -206,15 +224,17 @@ alembic current && alembic check
 DOCUMIND_RUN_DB_TESTS=1 DOCUMIND_RUN_EMBEDDING_TESTS=1 DOCUMIND_RUN_GENERATION_TESTS=1 \
   python -m pytest tests/test_conversation_http_e2e_live.py -v -s
 
-# Frontend
-cd frontend
+# Frontend (from backend/)
+cd ../frontend
 pnpm typecheck
 pnpm test
 pnpm build
 pnpm test:e2e
 ```
 
-Verified measurements from this remediation run:
+### Historical local results
+
+These measurements describe a previous development run. Check the latest CI run for the current branch.
 
 - **Backend full suite** (`DOCUMIND_RUN_DB_TESTS=1 pytest -q --cov=app --cov-fail-under=85 --tb=short`): `2357 passed, 136 skipped in 84.77s` (`95.13%` total coverage, threshold `85%`).
 - **Backend live HTTP E2E** (`test_conversation_http_e2e_live.py`): `1 passed in 14.14s` (`HTTP RAG latency: 6.15s`; verified storage, extraction, normalization, 2 chunks, 384-d embeddings, pgvector, 401 auth gate, grounded answer, citation registry, exact page-2 span, idempotent replay, abstention, history, rename, delete, cleanup).
@@ -224,6 +244,8 @@ Verified measurements from this remediation run:
 - **Secret scan (Gitleaks 8.30.1)**: `no leaks found` across active source directories (`backend/app`, `backend/tests`, `frontend/src`, `scripts`, `evaluation/run_rag_eval.py`, `.github`).
 
 ## RAG Evaluation Results
+
+These historical results describe a small test set. They do not predict accuracy on arbitrary PDFs.
 
 Measured via [`evaluation/run_rag_eval.py`](evaluation/run_rag_eval.py) on an isolated, auto-cleaned 7-document multilingual synthetic workspace (English, Bengali, Hindi, prompt-injection decoy, and unanswerable query) using live PostgreSQL + `multilingual-e5-small` + `Qwen3-4B-Instruct-2507-Q4_K_M.gguf`:
 
@@ -270,6 +292,8 @@ Do not deploy with local development flags unchanged. For production:
 - **Vector index scaling**: Exact pgvector scan is optimal at the current dataset scale; revisit HNSW indexing once embedding counts grow substantially.
 
 ## Documentation Index
+
+- [Frontend guide](frontend/README.md)
 
 - [Phase 2 Authentication](docs/phase-2-authentication.md)
 - [Phase 3 Document Management](docs/phase-3-document-management.md)
