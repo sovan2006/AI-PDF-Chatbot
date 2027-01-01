@@ -1,40 +1,61 @@
-# DocuMind AI frontend
+# DocuMind AI · Frontend
 
-A Vite research workspace and product site. Copy this project into `DocuMind-AI-v2/frontend/` without changing the FastAPI backend. The frontend does not host inference or store credentials.
+[Open DocuMind AI](https://documind-ai.sovan2006.workers.dev/) · [Workspace settings](https://documind-ai.sovan2006.workers.dev/app/settings) · [Full project setup](../README.md#local-development-setup)
 
-## Run locally
+The React and TypeScript app puts the answer, cited passage and PDF reader in one workspace. Vite serves the app locally. In connected mode, FastAPI handles document processing, retrieval and inference.
 
-```sh
-pnpm install
-pnpm dev
-pnpm typecheck
-pnpm test
-pnpm build
+## Run the demo
+
+From the repository root, use Node.js 22 and pnpm 10.
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+VITE_DOCUMIND_MODE=demo pnpm dev
 ```
 
-`pnpm verify` runs type checking, unit/component tests and the build. To run the browser smoke suite, install Chromium with `pnpm exec playwright install chromium`, then run `pnpm test:e2e`. Playwright starts a separate demo instance.
+Open the URL printed by Vite. At `/`, ask **What is the difference between supervised and unsupervised learning?** Select the citations and compare the excerpts on pages 4 and 7. Try an unrelated question to see how the workspace handles missing evidence.
 
-### Design preview
+The demo uses synthetic sample documents. PDFs you add stay in the browser for preview and are never indexed. Reloading resets the demo documents and conversation edits.
 
-Vite dev mode without Auth0 configuration opens the local demo at `/`; the public site lives at `/product`. Sample PDFs are synthetic; the exact citation quotes appear in the sample PDF on the corresponding pages. PDF files added to the preview are opened locally and never uploaded or indexed. The sample question is about supervised and unsupervised learning. Other questions have insufficient demo evidence. Deleting a cited source demonstrates redaction. Local documents, preferences, and conversation changes reset on reload. To build a static, deliberately public **demo**, set `VITE_DOCUMIND_MODE=demo` before building. This is not fake authentication and should not be used for a live deployment.
+## Connect to FastAPI
 
-### Connected mode
+1. Follow the [backend setup](../README.md#local-development-setup). From `frontend/`, copy [`.env.example`](.env.example) to `.env.local` on first setup.
+2. Set `VITE_DOCUMIND_MODE=connected` and `VITE_API_BASE_URL=http://127.0.0.1:8001`. Use the API origin without an extra `/api/v1` suffix.
+3. Fill in `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID` and `VITE_AUTH0_AUDIENCE` using the SPA registration and API audience. All `VITE_*` values are public. Keep secrets and tokens out of these files.
+4. Register the exact browser origin in Auth0 and FastAPI. Restart Vite with `pnpm dev --host 127.0.0.1`.
 
-Copy `.env.example` to `.env.local`. All `VITE_*` variables are visible to the browser. Set the public Auth0 SPA domain and client ID, the API audience, and the FastAPI API origin. Do not put client secrets, API keys, or tokens in Vite environment variables. With configured Auth0, the production homepage is public and workspace routes require sign-in. Without configuration a production build does not silently fall back to demo mode.
+| Setting | Local value |
+| --- | --- |
+| Auth0 Allowed Callback URLs | `http://127.0.0.1:5173/auth/callback` |
+| Auth0 Allowed Web Origins and Allowed Logout URLs | `http://127.0.0.1:5173` |
+| FastAPI CORS origin | `http://127.0.0.1:5173` |
 
-For Vite's default local URL add `http://localhost:5173/auth/callback` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins** and **Allowed Logout URLs** in Auth0. If using a different preview URL, add that exact origin and its `/auth/callback` URL. Add deployed origins similarly. Configure CORS in the existing FastAPI deployment for the authorized frontend origin and the required authorization/request headers. Configure `Retry-After` and `X-Request-ID` as exposed response headers if the API returns them.
+If you use `localhost` or another port, change every matching entry. For the hosted app, use `https://documind-ai.sovan2006.workers.dev` and append `/auth/callback` for the callback URL.
 
-The Auth0 SDK uses in-memory access tokens. The connected account gate calls `GET /api/v1/auth/session` and does not render demo workspace data or treat an unverified response structure as workspace authorization.
+## Check the connection
 
-### Integration checklist
+[App.tsx](src/App.tsx) handles routing, Auth0 and the session check. After sign-in, the app requests `GET /api/v1/auth/session`. The [connected workspace](src/ConnectedWorkspaceShell.tsx) loads workspace data, documents and conversation history. The Auth0 SDK keeps access tokens in memory.
 
-The backend checkout and its OpenAPI export were not present in this workspace. `src/api.ts` implements the confirmed conversation URL family, an authenticated client, validated submission payloads, and a bounded polling helper. UI bindings are intentionally not enabled for connected data. Before merge:
+| Route | What to check |
+| --- | --- |
+| `/product` | Public product overview |
+| `/app/documents` | Documents in the selected workspace |
+| `/app/conversations` | History and previous answers |
+| `/app/settings` | Light, dark and system themes |
 
-1. Obtain the actual FastAPI OpenAPI document and confirm auth bootstrap/session semantics, workspace roles, document metadata/ingestion/download, and all request/response codecs.
-2. Confirm the create/rename fields, cursor and sequence parameter names, turn response envelope, citation fields and authorized page/download endpoint. Bind these verified codecs to the client operations.
-3. Wire live query/state and authorization for workspaces, documents, members and conversations; exercise revocation, cache isolation, uncertain-network retries with the original request ID, 202 polling and redaction against real fixtures.
-4. Run the accessibility, responsive and end-to-end matrix on actual connected data before relying on the frontend in production.
+If you see **Demo Researcher**, check the mode and Auth0 values before testing live data. A production build without Auth0 configuration does not automatically enter demo mode.
 
-### Static hosting
+## Verify and build
 
-On Netlify or Cloudflare Pages use `frontend/` as the project root, `pnpm build` as the build command, and `dist/` as the publish directory. Set the public Vite environment values at build time. `public/_redirects` supplies a SPA fallback. Use the HTTPS origin of your FastAPI deployment in production; the default loopback address is only for local development. No deployment is performed by this repo.
+Run these commands from `frontend/`.
+
+```bash
+pnpm verify
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+`pnpm verify` runs type checking, Vitest and the production build. Playwright starts its own demo instance. Check the connected sign-in flow separately.
+
+For static hosting, build with `pnpm build` from `frontend/` and serve `dist/`. Set the connected mode, public Auth0 values and HTTPS API origin **before building**. Configure an SPA fallback to `index.html` so refreshing a workspace link works. The repository includes [a redirects file](public/_redirects) for hosts that support it.
