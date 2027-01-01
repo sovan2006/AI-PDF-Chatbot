@@ -17,6 +17,8 @@ class StorageSettings(BaseSettings):
 
     storage_local_root: Path = Path("uploads/objects")
 
+    storage_allow_local_in_production: bool = False
+
     storage_max_bytes: int = Field(
         default=DEFAULT_MAX_BYTES,
         gt=0,

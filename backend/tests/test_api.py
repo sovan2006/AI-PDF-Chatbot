@@ -209,3 +209,114 @@ def test_settings_env_file_is_absolute_and_cwd_independent():
         GenerationRuntimeSettings,
     ):
         assert cls.model_config["env_file"] == expected
+
+
+def test_security_headers_and_no_store_on_api_responses(client):
+    for path, expected_status in (
+        ("/api/v1/health", 200),
+        ("/api/v1/workspaces", 401),
+        ("/api/v1/nonexistent", 404),
+    ):
+        response = client.get(path)
+        assert response.status_code == expected_status
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["Referrer-Policy"] == "no-referrer"
+        assert response.headers["Permissions-Policy"] == (
+            "camera=(), microphone=(), geolocation=()"
+        )
+        assert response.headers["Cache-Control"] == "no-store"
+
+    method_not_allowed = client.delete("/api/v1/health")
+    assert method_not_allowed.status_code == 405
+    assert method_not_allowed.headers["Cache-Control"] == "no-store"
+
+
+def test_production_refuses_local_storage_by_default(database_engine):
+    application = create_app(
+        Settings(environment="production", _env_file=None),
+        database_engine=database_engine,
+        auth_verifier=MagicMock(spec=JWTVerifier),
+    )
+
+    with TestClient(application) as client:
+        assert application.state.document_storage is None
+        assert client.get("/docs").status_code == 404
+        assert client.get("/ready/details").status_code == 404
+
+
+def test_production_enables_s3_storage_when_configured(monkeypatch, database_engine):
+    import app.main as main_module
+    from app.storage.settings import StorageSettings
+
+    fake_storage = MagicMock()
+    monkeypatch.setattr(
+        main_module,
+        "StorageSettings",
+        lambda: StorageSettings(
+            _env_file=None,
+            storage_backend="s3",
+            storage_s3_bucket="private-test-bucket",
+        ),
+    )
+    monkeypatch.setattr(main_module, "build_storage", lambda _settings: fake_storage)
+
+    application = create_app(
+        Settings(environment="production", _env_file=None),
+        database_engine=database_engine,
+        auth_verifier=MagicMock(spec=JWTVerifier),
+    )
+
+    with TestClient(application):
+        assert application.state.document_storage is fake_storage
+
+
+def test_production_allows_explicit_local_storage_opt_in(monkeypatch, database_engine):
+    import app.main as main_module
+    from app.storage.settings import StorageSettings
+
+    fake_storage = MagicMock()
+    monkeypatch.setattr(
+        main_module,
+        "StorageSettings",
+        lambda: StorageSettings(
+            _env_file=None,
+            storage_backend="local",
+            storage_allow_local_in_production=True,
+        ),
+    )
+    monkeypatch.setattr(main_module, "build_storage", lambda _settings: fake_storage)
+
+    application = create_app(
+        Settings(environment="production", _env_file=None),
+        database_engine=database_engine,
+        auth_verifier=MagicMock(spec=JWTVerifier),
+    )
+
+    with TestClient(application) as client:
+        assert application.state.document_storage is fake_storage
+        assert client.get("/docs").status_code == 404
+        assert client.get("/api/v1/ready/details").status_code == 404
+
+
+def test_require_document_storage_blocks_unopted_local_in_production():
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.api.v1.documents import _require_document_storage
+    from app.storage.settings import StorageSettings
+
+    req = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=Settings(environment="production", _env_file=None),
+                storage_settings=StorageSettings(_env_file=None),
+                document_storage=object(),
+            )
+        )
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        _require_document_storage(req)
+    assert exc.value.status_code == 503
